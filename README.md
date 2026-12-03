@@ -142,6 +142,19 @@ hiveflow worker set editor-reels timeout 3600   # video editing takes a while
 | `/agents <name\|id>` | Open an agent's conversation: history with attachments as numbered URLs, talk to it, `/open N` opens attachment N, `/refresh`, `/back` |
 | `/remote control --agent <name>` | Connect **this terminal** as that agent's computer: it can delegate tasks here (files, code, images, web pages) and send files back |
 
+#### Soul and Memory
+Your agents have a **Soul** (who they are) and a **Memory** (what they know about you), each a list of notes. By default all your agents share one Soul and one Memory (per organization); an agent can switch to its own.
+
+| | |
+|---|---|
+| `/memory` · `/memory list [--soul] [--agent <name\|id>]` | Notes with their short id, who wrote them (you or which agent), dates, and usage (notes and chars vs. the limit). `--json` prints the raw data |
+| `/memory add "<text>" [--soul] [--agent <a>]` | Add a note |
+| `/memory edit <id> "<text>" [--soul] [--agent <a>]` | Rewrite a note — `<id>` is the full id or the 6-char short id |
+| `/memory rm <id> [--soul] [--agent <a>] [-y]` | Delete a note (shows it and asks first unless `-y`) |
+| `/memory mode <agent> [--soul own\|shared] [--memory own\|shared]` | Show or switch whether an agent uses its own Soul/Memory or the shared ones |
+
+`/soul …` is `/memory … --soul`. Without `--agent` you edit the shared ones; `--agent` edits the agent's own and only works when its mode is `own`. From your shell: `hiveflow memory …`, `hiveflow soul …`. Uses your active organization; `HIVEFLOW_ORG_ID=<id>` picks another.
+
 Also from your shell: `hiveflow agents`, `hiveflow agents <name>`. Attachment names and URLs are clickable links (OSC 8) in iTerm2, VS Code, WezTerm, Ghostty and Kitty; in macOS Terminal.app the URL is printed on its own line (cmd + double-click opens it). `HF_LINKS=0` forces plain URLs. (The swarm's per-agent tool picker lives under `/swarm tool list|choose|set`.)
 
 ### 💬 Direct API chat (no CLIs, no tools)
@@ -205,7 +218,7 @@ hiveflow tickets watch
 ## Tests
 
 ```bash
-npm test        # 38 suites (full agentic engine + hiveflow shim, offline with mocks)
+npm test        # 50 suites (full agentic engine + hiveflow shim, offline with mocks)
 ```
 
 ## Requirements
