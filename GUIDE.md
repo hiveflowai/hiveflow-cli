@@ -468,6 +468,22 @@ Inside a conversation (`/agents Sales`), `/feed`, `/ideas`, `/goals` and
 and `goals add --plan` start the work in the agent's chat: a stopped agent
 answers "The agent is off. Turn it on first."
 
+### The agent's email
+
+```bash
+hiveflow mail Sales setup                     # claim sales@in.hiveflow.ai (or: setup <handle>)
+hiveflow mail Sales                           # inbox: address, storage, sends today; --sent, --unread
+hiveflow mail Sales read a1b2c3               # text + attachment links (HTML is never rendered)
+hiveflow mail Sales send --to ana@acme.com --subject "Quote" --body "Attached…"
+git log -5 | hiveflow mail Sales send --to me@acme.com --subject "Changes"   # body from stdin
+hiveflow mail Sales reply a1b2c3 --all "Thanks!"
+hiveflow mail Sales trust add me@work.com     # emails a code; type it to verify
+hiveflow mail Sales wake trusted              # only verified senders can give it orders (default)
+```
+
+Errors are explained: daily sending limit (429), sending not available yet
+(503), the provider refused it (502), address already taken (409).
+
 ---
 
 ## Configuration

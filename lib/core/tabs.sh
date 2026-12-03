@@ -569,7 +569,8 @@ hf_proactive_cmd() {
     echo -e "  ${HF_C_BOLD}🤖 $HF_TAB_NAME · $(hf_t "daily review" "revisión diaria")${HF_C_RESET}"
     printf '%s' "$HF_MEM_BODY" | jq -c '.data.proactive // {}' | _hf_proactive_print
     hf_dim "$(printf '%s' "$HF_MEM_BODY" | jq -r --arg unread "$(hf_t "unread" "sin leer")" --arg new "$(hf_t "new" "nuevas")" --arg tr "$(hf_t "tracking" "en seguimiento")" '
-      "Feed: \(.data.feedUnread // 0) " + $unread + " · Ideas: \(.data.ideasNew // 0) " + $new + " · Goals: \(.data.goalsTracking // 0) " + $tr')"
+      "Feed: \(.data.feedUnread // 0) " + $unread + " · Ideas: \(.data.ideasNew // 0) " + $new + " · Goals: \(.data.goalsTracking // 0) " + $tr
+      + (if .data.mail != null then " · Mail: \(.data.mail.unread // 0) " + $unread else "" end)')"
     hf_dim "$(_hf_tabs_hint proactive) on|off --hour H"
     echo ""
     return 0
