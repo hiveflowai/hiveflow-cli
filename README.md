@@ -155,6 +155,22 @@ Your agents have a **Soul** (who they are) and a **Memory** (what they know abou
 
 `/soul …` is `/memory … --soul`. Without `--agent` you edit the shared ones; `--agent` edits the agent's own and only works when its mode is `own`. From your shell: `hiveflow memory …`, `hiveflow soul …`. Uses your active organization; `HIVEFLOW_ORG_ID=<id>` picks another.
 
+#### Feed, Ideas and Goals
+The tabs next to an agent's chat in the apps (only for the agent's owner). `<agent>` is its name, full id or the 6-char id `/agents` shows; inside a conversation (`/agents <name>`) leave it out and they work on that agent.
+
+| | |
+|---|---|
+| `/feed <agent> [--limit N]` | What the agent posted for you (summaries, reports, alerts), pinned first; marks them read. `--pin <id>`, `--unpin <id>`, `--rm <id> [-y]` |
+| `/ideas <agent> [--all\|--accepted\|--dismissed]` | What it proposes to do (new ones by default) |
+| `/ideas <agent> accept <id> [note…]` | Go ahead: the agent starts on it in its chat (`hiveflow agents <name>` to follow it) |
+| `/ideas <agent> dismiss <id>` · `/ideas <agent> think` | Dismiss an idea · ask for new ideas now |
+| `/goals <agent> [--done\|--all]` | Goals it keeps track of for you |
+| `/goals <agent> add "<title>" [--note …] [--category …] [--due YYYY-MM-DD] [--plan]` | New goal; `--plan` has the agent plan it in its chat. Categories: work, money, health, learning, relationships, home, other |
+| `/goals <agent> done\|drop\|rm <id>` · `/goals <agent> edit <id> [--title …] [--note …]` | Mark done · stop tracking · delete · edit |
+| `/proactive <agent> [on\|off] [--hour H]` | The daily review (ideas every morning), in your machine's time zone; without arguments shows it with the unread/new/tracking counts |
+
+Ids: the 6 characters the lists show. From your shell: `hiveflow feed|ideas|goals|proactive …`.
+
 Also from your shell: `hiveflow agents`, `hiveflow agents <name>`. Attachment names and URLs are clickable links (OSC 8) in iTerm2, VS Code, WezTerm, Ghostty and Kitty; in macOS Terminal.app the URL is printed on its own line (cmd + double-click opens it). `HF_LINKS=0` forces plain URLs. (The swarm's per-agent tool picker lives under `/swarm tool list|choose|set`.)
 
 ### 💬 Direct API chat (no CLIs, no tools)
@@ -218,7 +234,7 @@ hiveflow tickets watch
 ## Tests
 
 ```bash
-npm test        # 50 suites (full agentic engine + hiveflow shim, offline with mocks)
+npm test        # 51 suites (full agentic engine + hiveflow shim, offline with mocks)
 ```
 
 ## Requirements

@@ -17,8 +17,9 @@ A practical manual. If you're looking for the command reference, it's in the
 8. [Tuning the agent with data](#tuning-the-agent-with-data)
 9. [Workers with Claude Code and large attachments](#workers-with-claude-code-and-large-attachments)
 10. [Your agents' Soul and Memory](#your-agents-soul-and-memory)
-11. [Configuration](#configuration)
-12. [Common problems](#common-problems)
+11. [Feed, Ideas and Goals](#feed-ideas-and-goals)
+12. [Configuration](#configuration)
+13. [Common problems](#common-problems)
 
 ---
 
@@ -440,6 +441,32 @@ otherwise the backend refuses and the CLI tells you how to switch it. Switching
 back to `shared` does not delete the agent's own notes. The list footer shows
 usage against the limits (notes and characters): when it gets close, merge or
 delete notes. The same commands work in the REPL as `/memory` and `/soul`.
+
+---
+
+## Feed, Ideas and Goals
+
+Next to an agent's chat, the apps show its **Feed** (summaries, reports and
+alerts it posts for you), its **Ideas** (things it proposes to do, every
+morning, from your Memory and your Goals) and your **Goals** (what it keeps
+track of). The same from the terminal, only for agents you own:
+
+```bash
+hiveflow feed Sales                       # posts, pinned first; marks them read
+hiveflow feed Sales --pin a1b2c3          # --unpin, --rm (asks first; -y to skip)
+hiveflow ideas Sales                      # new ideas; --accepted, --dismissed, --all
+hiveflow ideas Sales accept a1b2c3 "only the EU customers"   # it starts in its chat
+hiveflow agents Sales                     # ...follow it there
+hiveflow ideas Sales think                # ask for ideas now
+hiveflow goals Sales add "Close 10 deals in Q1" --category work --due 2027-03-31 --plan
+hiveflow goals Sales done d4e5f6          # drop, rm, edit <id> --title/--note/--category/--due
+hiveflow proactive Sales on --hour 8      # ideas every morning at 8, your time zone
+```
+
+Inside a conversation (`/agents Sales`), `/feed`, `/ideas`, `/goals` and
+`/proactive` work on that agent without naming it. Accepting an idea, `think`
+and `goals add --plan` start the work in the agent's chat: a stopped agent
+answers "The agent is off. Turn it on first."
 
 ---
 
