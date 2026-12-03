@@ -122,6 +122,14 @@ hf_help_topic_en() {
         hf_err "$(hf_t "Swarm/Ralph modules are not loaded yet — run /swarm to download them with your Hiveflow account" "Los módulos Swarm/Ralph aún no están cargados — ejecuta /swarm para descargarlos con tu cuenta Hiveflow")"
       fi
       ;;
+    memory|soul)
+      hf_memory_help
+      ;;
+    feed) hf_feed_help ;;
+    ideas) hf_ideas_help ;;
+    goals) hf_goals_help ;;
+    proactive) hf_proactive_cmd help ;;
+    mail) hf_mail_help ;;
     llm|ask)
       echo -e "  ${HF_C_BOLD}Direct API chat${HF_C_RESET} ${HF_C_DIM}(without going through the CLIs)${HF_C_RESET}"
       echo "    /llm             Choose provider (claude/chatgpt/gemini), key and model"
@@ -293,6 +301,14 @@ hf_help_topic_es() {
         hf_err "$(hf_t "Swarm/Ralph modules are not loaded yet — run /swarm to download them with your Hiveflow account" "Los módulos Swarm/Ralph aún no están cargados — ejecuta /swarm para descargarlos con tu cuenta Hiveflow")"
       fi
       ;;
+    memory|soul)
+      hf_memory_help
+      ;;
+    feed) hf_feed_help ;;
+    ideas) hf_ideas_help ;;
+    goals) hf_goals_help ;;
+    proactive) hf_proactive_cmd help ;;
+    mail) hf_mail_help ;;
     llm|ask)
       echo -e "  ${HF_C_BOLD}Chat directo por API${HF_C_RESET} ${HF_C_DIM}(sin pasar por los CLIs)${HF_C_RESET}"
       echo "    /llm             Elige proveedor (claude/chatgpt/gemini), key y modelo"
@@ -434,6 +450,14 @@ hf_help_en() {
   echo "  /hooks              Pre/post tool hooks: list · add · rm"
   echo "  /mcp                MCP servers: list · add · connect · tools"
   echo ""
+  echo -e "  ${HF_C_BOLD}🤖 Your agent team${HF_C_RESET} ${HF_C_DIM}(the Agents tab)${HF_C_RESET}"
+  echo "  /agents [name]      List your agents · open a conversation"
+  echo "  /memory             What they know about you: list · add · edit · rm · mode"
+  echo "  /soul               Who they are (same subcommands) · /help memory"
+  echo "  /feed <agent>       What it posted for you · /ideas <agent> what it proposes · /goals <agent> what it tracks"
+  echo "  /proactive <agent>  Ideas every morning: on · off · --hour H"
+  echo "  /mail <agent>       Its own email: inbox · read · send · reply · setup · trust"
+  echo ""
   echo -e "  ${HF_C_BOLD}💬 Direct API chat${HF_C_RESET} ${HF_C_DIM}(no CLIs)${HF_C_RESET}"
   echo "  /llm                Choose provider (claude/chatgpt/gemini) + API key"
   echo "  /ask <question>     One-off query to the configured provider"
@@ -509,6 +533,14 @@ hf_help_es() {
   echo "  /skills             Skills (slash commands custom): list · show"
   echo "  /hooks              Hooks pre/post tool: list · add · rm"
   echo "  /mcp                Servers MCP: list · add · connect · tools"
+  echo ""
+  echo -e "  ${HF_C_BOLD}🤖 Tu equipo de agentes${HF_C_RESET} ${HF_C_DIM}(la pestaña Agentes)${HF_C_RESET}"
+  echo "  /agents [nombre]    Lista tus agentes · abre una conversación"
+  echo "  /memory             Lo que saben de ti: list · add · edit · rm · mode"
+  echo "  /soul               Quiénes son (mismos subcomandos) · /help memory"
+  echo "  /feed <agente>      Lo que publicó para ti · /ideas <agente> lo que propone · /goals <agente> lo que sigue"
+  echo "  /proactive <agente> Ideas cada mañana: on · off · --hour H"
+  echo "  /mail <agente>      Su propio correo: bandeja · read · send · reply · setup · trust"
   echo ""
   echo -e "  ${HF_C_BOLD}💬 Chat directo por API${HF_C_RESET} ${HF_C_DIM}(sin CLIs)${HF_C_RESET}"
   echo "  /llm                Elegir proveedor (claude/chatgpt/gemini) + API key"
@@ -828,6 +860,13 @@ hf_palette() {
     "/health|$(hf_t "Check the AI CLIs respond" "Comprobar que los AI CLIs responden")"
     "/swarm|$(hf_t "Distributed agents across devices" "Agentes distribuidos en devices")"
     "/agents|$(hf_t "Your agent team: list · open a conversation" "Tu equipo de agentes: lista · abre una conversación")"
+    "/memory|$(hf_t "What your agents know about you: list · add · edit · rm · mode" "Lo que tus agentes saben de ti: list · add · edit · rm · mode")"
+    "/soul|$(hf_t "Who your agents are: list · add · edit · rm" "Quiénes son tus agentes: list · add · edit · rm")"
+    "/feed|$(hf_t "An agent's Feed: posts · pin · rm" "El Feed de un agente: publicaciones · fijar · borrar")"
+    "/ideas|$(hf_t "An agent's Ideas: accept · dismiss · think" "Las Ideas de un agente: aceptar · descartar · pensar")"
+    "/goals|$(hf_t "An agent's Goals: add · done · drop · edit" "Las Goals de un agente: crear · completar · dejar · editar")"
+    "/proactive|$(hf_t "Ideas every morning: on · off · hour" "Ideas cada mañana: on · off · hora")"
+    "/mail|$(hf_t "An agent's email: inbox · read · send · reply · trust" "El correo de un agente: bandeja · leer · enviar · responder · confianza")"
     "/dashboard|$(hf_t "Live swarm dashboard" "Dashboard del swarm en vivo")"
     "/prd|$(hf_t "Generate a feature PRD" "Generar un PRD de feature")"
     "/ralph|$(hf_t "Autonomous loops over a PRD" "Loops autónomos sobre un PRD")"
@@ -1381,6 +1420,19 @@ hf_handle_slash() {
     /status)        hf_status ;;
     # ── Equipo de agentes (web/desktop/móvil) ──
     /agents)        hf_agents_cmd $args ;;
+    /memory|/soul)
+      _hf_mem_flag=""; [ "$cmd" = "/soul" ] && _hf_mem_flag="--soul"
+      if hf_split_shell_words "$args"; then
+        hf_memory_cmd $_hf_mem_flag ${HF_SHELL_WORDS[@]+"${HF_SHELL_WORDS[@]}"}
+      else
+        hf_err "$(hf_t "Unclosed quote in: $args" "Comilla sin cerrar en: $args")"
+      fi ;;
+    /feed|/ideas|/goals|/proactive|/mail)
+      if hf_split_shell_words "$args"; then
+        "hf_${cmd#/}_cmd" ${HF_SHELL_WORDS[@]+"${HF_SHELL_WORDS[@]}"}
+      else
+        hf_err "$(hf_t "Unclosed quote in: $args" "Comilla sin cerrar en: $args")"
+      fi ;;
     # ── Swarm engine (vendored from asis-coder) ──
     /swarm)
       if [ -z "$args" ]; then

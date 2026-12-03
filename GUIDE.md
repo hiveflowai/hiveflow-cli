@@ -16,8 +16,10 @@ A practical manual. If you're looking for the command reference, it's in the
 7. [Is it working? Reading the metrics](#is-it-working-reading-the-metrics)
 8. [Tuning the agent with data](#tuning-the-agent-with-data)
 9. [Workers with Claude Code and large attachments](#workers-with-claude-code-and-large-attachments)
-10. [Configuration](#configuration)
-11. [Common problems](#common-problems)
+10. [Your agents' Soul and Memory](#your-agents-soul-and-memory)
+11. [Feed, Ideas and Goals](#feed-ideas-and-goals)
+12. [Configuration](#configuration)
+13. [Common problems](#common-problems)
 
 ---
 
@@ -405,6 +407,86 @@ Hiveflow stores no Claude token.
 `.hiveflow/` gets its own `.gitignore`, so it never ends up in a commit if the
 folder is a repo. Workers created before this feature (none of the three
 fields) behave exactly as before: no downloads, no `HF_ATTACH`.
+
+---
+
+## Your agents' Soul and Memory
+
+Every agent in the Agents tab reads two lists of notes before it answers:
+the **Soul** (who it is: tone, values, how it works) and the **Memory** (what
+it knows about you). Agents also write to their Memory on their own when they
+learn something; `/memory` shows which notes came from you and which from an
+agent.
+
+By default all your agents share one Soul and one Memory in each
+organization. Give an agent its own when it needs a different personality or
+should not see the rest:
+
+```bash
+hiveflow memory                                  # the shared Memory
+hiveflow memory add "I work from Mexico City, CST"
+hiveflow soul add "Answer in Spanish, short and warm"
+hiveflow memory edit a1b2c3 "I work from Monterrey, CST"   # short id from the list
+hiveflow memory rm a1b2c3                        # asks first; -y to skip
+
+hiveflow memory mode Sales                       # which ones does "Sales" use?
+hiveflow memory mode Sales --soul own            # give it its own Soul
+hiveflow soul add "You are a direct, numbers-first closer" --agent Sales
+hiveflow soul --agent Sales                      # its own Soul
+```
+
+`--agent` takes the agent's name, full id or the 6-character id `/agents`
+shows. It only edits the agent's own notes when that agent's mode is `own`;
+otherwise the backend refuses and the CLI tells you how to switch it. Switching
+back to `shared` does not delete the agent's own notes. The list footer shows
+usage against the limits (notes and characters): when it gets close, merge or
+delete notes. The same commands work in the REPL as `/memory` and `/soul`.
+
+---
+
+## Feed, Ideas and Goals
+
+Next to an agent's chat, the apps show its **Feed** (summaries, reports and
+alerts it posts for you), its **Ideas** (things it proposes to do, every
+morning, from your Memory and your Goals) and your **Goals** (what it keeps
+track of). The same from the terminal, only for agents you own:
+
+```bash
+hiveflow feed Sales                       # posts, pinned first; marks them read
+hiveflow feed Sales --pin a1b2c3          # --unpin, --rm (asks first; -y to skip)
+hiveflow ideas Sales                      # new ideas; --accepted, --dismissed, --all
+hiveflow ideas Sales accept a1b2c3 "only the EU customers"   # it starts in its chat
+hiveflow agents Sales                     # ...follow it there
+hiveflow ideas Sales think                # ask for ideas now
+hiveflow goals Sales add "Close 10 deals in Q1" --category work --due 2027-03-31 --plan
+hiveflow goals Sales done d4e5f6          # drop, rm, edit <id> --title/--note/--category/--due
+hiveflow proactive Sales on --hour 8      # ideas every morning at 8, your time zone
+```
+
+Inside a conversation (`/agents Sales`), `/feed`, `/ideas`, `/goals` and
+`/proactive` work on that agent without naming it. Accepting an idea, `think`
+and `goals add --plan` start the work in the agent's chat: a stopped agent
+answers "The agent is off. Turn it on first."
+
+### The agent's email
+
+```bash
+hiveflow mail Sales setup                     # claim sales@in.hiveflow.ai (or: setup <handle>); asks first, --yes in scripts
+hiveflow mail Sales                           # inbox: address, storage, sends today; --sent, --unread
+hiveflow mail Sales read a1b2c3               # text + attachment links (HTML is never rendered)
+hiveflow mail Sales send --to ana@acme.com --subject "Quote" --body "Attached…"
+git log -5 | hiveflow mail Sales send --to me@acme.com --subject "Changes"   # body from stdin
+hiveflow mail Sales reply a1b2c3 --all "Thanks!"
+hiveflow mail Sales trust add me@work.com     # emails a code; type it to verify
+hiveflow mail Sales wake trusted              # only verified senders can give it orders (default)
+```
+
+Errors are explained: daily sending limit (429), sending not available yet
+(503), the provider refused it (502), address already taken (409).
+
+The address is permanent: once created it can't be changed, and it is never
+reused. `setup` warns and asks before claiming it (without a terminal it needs
+`--yes`), and refuses another handle for an agent that already has one.
 
 ---
 

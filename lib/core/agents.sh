@@ -4,7 +4,8 @@
 #   /agents <nombre|id>     entra a la conversación del agente: historial con
 #                           los adjuntos como URLs numeradas, escribir y ver
 #                           la respuesta; dentro: /open N abre el adjunto N,
-#                           /refresh relee, /back sale.
+#                           /refresh relee, /feed /ideas /goals /proactive /mail
+#                           (lib/core/tabs.sh, mail.sh) sobre ese agente, /back sale.
 # Bash 3.2 (macOS). Solo curl + jq contra ${HIVEFLOW_API_URL}/api.
 
 hf_agents_api() { printf '%s/api' "${HIVEFLOW_API_URL%/}"; }
@@ -109,7 +110,7 @@ hf_agents_session() {
   HF_AG_URLS=""; HF_AG_N=0
   echo ""
   hf_ok "$(hf_t "Conversation with" "Conversación con") ${HF_C_BOLD}🤖 $name${HF_C_RESET}"
-  hf_dim "$(hf_t "type to talk · /open N opens attachment N · /refresh · /back to leave" "escribe para hablar · /open N abre el adjunto N · /refresh · /back para salir")"
+  hf_dim "$(hf_t "type to talk · /open N opens attachment N · /refresh · /feed · /ideas · /goals · /mail · /back to leave" "escribe para hablar · /open N abre el adjunto N · /refresh · /feed · /ideas · /goals · /mail · /back para salir")"
   local total0; total0="$(_hf_agents_count "$id")"; local start=$(( total0 > 12 ? total0 - 12 : 0 ))
   [ "$start" -gt 0 ] && hf_dim "$(hf_t "… $start earlier messages (/refresh shows new ones)" "… $start mensajes anteriores (/refresh muestra los nuevos)")"
   _hf_agents_print "$id" "$start" "$name"; seen="$HF_AG_TOTAL"
@@ -120,6 +121,14 @@ hf_agents_session() {
       "") continue ;;
       /back|/exit|/q|q) break ;;
       /refresh) _hf_agents_print "$id" "$seen" "$name"; seen="$HF_AG_TOTAL" ;;
+      /feed|/feed\ *|/ideas|/ideas\ *|/goals|/goals\ *|/proactive|/proactive\ *|/mail|/mail\ *)
+        # The agent's tabs, for this agent
+        local tcmd="${line%% *}" targs=""; [ "$line" != "$tcmd" ] && targs="${line#* }"
+        if hf_split_shell_words "$targs"; then
+          HF_TABS_IN_SESSION=1 "hf_${tcmd#/}_cmd" "$id" ${HF_SHELL_WORDS[@]+"${HF_SHELL_WORDS[@]}"}
+        else
+          hf_err "$(hf_t "Unclosed quote in: $targs" "Comilla sin cerrar en: $targs")"
+        fi ;;
       /open*) n="${line#/open}"; n="${n// /}"; local u; u="$(_hf_agents_url "${n:-1}")"
               if [ -n "$u" ]; then (command -v open >/dev/null && open "$u") || (command -v xdg-open >/dev/null && xdg-open "$u") || echo "  $u"; else hf_err "$(hf_t "No attachment $n" "No hay adjunto $n")"; fi ;;
       *)
