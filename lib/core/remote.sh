@@ -236,7 +236,9 @@ _hf_relay_register() {
                      --arg conv "${2:-}" --arg th "${HF_REPL_SESSION:-}" \
                      --arg ag "${HF_RC_AGENT_ID:-}" --arg rq "${HF_RC_REQUEST_ID:-}" \
                      --argjson new "$([ "${3:-}" = "new" ] && echo true || echo false)" \
+                     --argjson perms "$(_hf_rc_permissions_arg)" \
                      '{session_id:$s, operator:$o, cwd:$c, host:$h}
+                      + (if $perms != null then {permissions:$perms} else {} end)
                       + (if $conv != "" then {conversation_id:$conv} else {} end)
                       + (if $th != "" then {thread_id:$th} else {} end)
                       + (if $ag != "" then {agent_id:$ag} else {} end)
@@ -355,6 +357,150 @@ _hf_rc_update_stop() {
   echo "[rc $(date '+%F %T')] $(hf_t "stopped to load a new version of the CLI" "detenido para cargar una versión nueva del CLI")"
 }
 
+# ── Carpetas que macOS protege (TCC: Escritorio, Documentos, Descargas) ──
+# Sin permiso, `ls ~/Desktop` se queda esperando un aviso de macOS que nadie
+# puede aceptar desde el teléfono: la web solo veía "pensando" hasta el tope.
+# Se prueba al conectar (y se reporta en register/latido para que la web avise),
+# y durante una tarea un vigilante corta el comando atorado y explica qué hacer.
+# HF_RC_TCC_FORCE=1 / HF_RC_TCC_HOME: solo para pruebas fuera de macOS.
+HF_RC_TCC_FOLDERS="desktop documents downloads"
+_hf_rc_tcc_enabled() { [ "${HF_RC_TCC_FORCE:-}" = "1" ] || [ "$(uname -s 2>/dev/null)" = "Darwin" ]; }
+_hf_rc_tcc_dir() {
+  local h="${HF_RC_TCC_HOME:-$HOME}"
+  case "$1" in desktop) echo "$h/Desktop" ;; documents) echo "$h/Documents" ;; downloads) echo "$h/Downloads" ;; esac
+}
+_hf_rc_tcc_label() {
+  case "$1" in
+    desktop)   hf_t "Desktop" "Escritorio" ;;
+    documents) hf_t "Documents" "Documentos" ;;
+    downloads) hf_t "Downloads" "Descargas" ;;
+  esac
+}
+
+# ok | blocked (se queda esperando el aviso) | denied (Operation not permitted)
+_hf_rc_probe_folder() {
+  local dir="$1" secs="${HF_RC_TCC_PROBE_SECS:-3}" f pid i=0 rc
+  [ -d "$dir" ] || { echo ok; return 0; }
+  f="$(mktemp)"
+  ( ls "$dir" >/dev/null 2>&1; echo $? > "$f" ) &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$i" -lt $((secs * 10)) ]; do sleep 0.1; i=$((i + 1)); done
+  if kill -0 "$pid" 2>/dev/null; then
+    pkill -P "$pid" 2>/dev/null; kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null   # sin esto bash pinta "Terminated" en la terminal
+    rm -f "$f"; echo blocked; return 0
+  fi
+  wait "$pid" 2>/dev/null
+  rc="$(cat "$f" 2>/dev/null)"; rm -f "$f"
+  [ "$rc" = "0" ] && echo ok || echo denied
+}
+
+# Prueba las tres en paralelo (tope ~3 s en total) y deja el JSON en el estado
+# de la sesión: {"desktop":"ok","documents":"blocked",...}. Fuera de macOS, nada.
+_hf_rc_probe_permissions() {
+  _hf_rc_tcc_enabled || return 0
+  local sdir tmp k; sdir="$(_hf_rc_state_dir)"; mkdir -p "$sdir"; tmp="$(mktemp -d)"
+  for k in $HF_RC_TCC_FOLDERS; do
+    ( _hf_rc_probe_folder "$(_hf_rc_tcc_dir "$k")" > "$tmp/$k" ) &
+  done
+  wait
+  jq -nc --arg d "$(cat "$tmp/desktop")" --arg c "$(cat "$tmp/documents")" --arg w "$(cat "$tmp/downloads")" \
+    '{desktop:$d, documents:$c, downloads:$w}' > "$sdir/permissions.json" 2>/dev/null
+  rm -rf "$tmp"
+}
+_hf_rc_permissions_json() { cat "$(_hf_rc_state_dir)/permissions.json" 2>/dev/null; }
+# Para jq --argjson: el JSON válido o null (CLI fuera de macOS / sin probar)
+_hf_rc_permissions_arg() { local j; j="$(_hf_rc_permissions_json)"; printf '%s' "$j" | jq -e 'type == "object"' >/dev/null 2>&1 && printf '%s' "$j" || echo null; }
+# Claves sin acceso, separadas por espacio ("desktop documents")
+_hf_rc_permissions_missing() {
+  _hf_rc_permissions_json | jq -r 'to_entries | map(select(.value != "ok") | .key) | join(" ")' 2>/dev/null
+}
+# Marca una carpeta sin acceso (lo detectó el vigilante a media tarea)
+_hf_rc_permissions_mark() {
+  local k="$1" f; f="$(_hf_rc_state_dir)/permissions.json"
+  [ -f "$f" ] || echo '{}' > "$f"
+  jq -c --arg k "$k" '.[$k]="blocked"' "$f" > "$f.tmp" 2>/dev/null && mv "$f.tmp" "$f"
+}
+
+# A quién darle el permiso: la terminal desde la que corre, o /bin/bash si lo
+# arranca launchd (servicio sin terminal).
+_hf_rc_tcc_app() {
+  case "${TERM_PROGRAM:-}" in
+    Apple_Terminal) echo "Terminal" ;;
+    iTerm.app)      echo "iTerm" ;;
+    vscode)         echo "Visual Studio Code" ;;
+    "")             echo "/bin/bash" ;;
+    *)              echo "$TERM_PROGRAM" ;;
+  esac
+}
+
+# "Escritorio, Documentos" a partir de "desktop documents"
+_hf_rc_tcc_labels() {
+  local k out=""
+  for k in $1; do out="${out:+$out, }$(_hf_rc_tcc_label "$k")"; done
+  printf '%s' "$out"
+}
+
+# Texto para quien lee en la web/app (y para el agente que delegó la tarea)
+_hf_rc_tcc_hint() {
+  local labels host app; labels="$(_hf_rc_tcc_labels "$1")"; host="${HOSTNAME%%.*}"; app="$(_hf_rc_tcc_app)"
+  hf_t "⚠️ macOS blocked access to $labels on $host: the command was waiting for a permission prompt that can't be accepted remotely. To allow it, on that Mac: System Settings → Privacy & Security → Full Disk Access, add $app, and restart the Remote Control." \
+       "⚠️ macOS bloqueó el acceso a $labels en $host: el comando se quedó esperando un permiso que no se puede aceptar a distancia. Para darlo, en esa Mac: Configuración del Sistema → Privacidad y seguridad → Acceso total al disco, agrega $app y reinicia el Remote Control."
+}
+
+# Aviso en la terminal al conectar (también lo ve quien instala)
+_hf_rc_tcc_warn() {
+  local missing; missing="$(_hf_rc_permissions_missing)"
+  [ -z "$missing" ] && return 0
+  hf_warn "$(hf_t "macOS is not letting HiveFlow read: $(_hf_rc_tcc_labels "$missing"). Requests that touch those folders will fail." "macOS no deja que HiveFlow lea: $(_hf_rc_tcc_labels "$missing"). Lo que pidan sobre esas carpetas va a fallar.")"
+  hf_dim "$(hf_t "Allow it: System Settings → Privacy & Security → Full Disk Access → add $(_hf_rc_tcc_app)" "Para darlo: Configuración del Sistema → Privacidad y seguridad → Acceso total al disco → agrega $(_hf_rc_tcc_app)")"
+  hf_dim "$(hf_t "open it: open \"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles\"" "ábrelo: open \"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles\"")"
+}
+
+# Procesos descendientes de $1: "pid<TAB>segundos<TAB>tiene_hijos<TAB>comando"
+_hf_rc_descendants() {
+  ps -A -o pid=,ppid=,etime=,command= 2>/dev/null | awk -v root="$1" '
+    function secs(t,   d, n, a, s) {
+      d = 0; if (index(t, "-")) { split(t, a, "-"); d = a[1]; t = a[2] }
+      n = split(t, a, ":"); s = 0
+      if (n == 3) s = a[1]*3600 + a[2]*60 + a[3]; else if (n == 2) s = a[1]*60 + a[2]; else s = a[1]
+      return d*86400 + s
+    }
+    { pid=$1; pp=$2; et=$3; $1=$2=$3=""; sub(/^ +/, ""); parent[pid]=pp; cmd[pid]=$0; el[pid]=secs(et); kids[pp]++ }
+    END {
+      for (p in parent) {
+        q = parent[p]; hops = 0
+        while (q != "" && q != root && q > 1 && hops < 50) { q = parent[q]; hops++ }
+        if (q == root) printf "%s\t%d\t%d\t%s\n", p, el[p], (kids[p] > 0), cmd[p]
+      }
+    }'
+}
+
+# Vigilante de una tarea: un comando hoja (no el agente ni un shell) que lleva
+# más de HF_RC_TCC_WAIT s tocando una carpeta protegida, y esa carpeta en efecto
+# no responde → se corta y se anota. Imprime las claves cortadas (o nada).
+_hf_rc_tcc_watch() {
+  _hf_rc_tcc_enabled || return 0
+  local root="$1" wait="${HF_RC_TCC_WAIT:-15}" line pid el kids cmd base k dir hit=""
+  while IFS=$'\t' read -r pid el kids cmd; do
+    [ -n "$pid" ] || continue
+    [ "$el" -ge "$wait" ] && [ "$kids" = "0" ] || continue
+    base="${cmd%% *}"; base="${base##*/}"
+    case "$base" in claude|node|bash|zsh|sh|hiveflow|python*|ruby|perl) continue ;; esac
+    for k in $HF_RC_TCC_FOLDERS; do
+      dir="$(_hf_rc_tcc_dir "$k")"
+      case "$cmd" in *"$dir"*|*"~/${dir##*/}"*) ;; *) continue ;; esac
+      [ "$(_hf_rc_probe_folder "$dir")" = "ok" ] && continue
+      kill "$pid" 2>/dev/null
+      _hf_rc_permissions_mark "$k"
+      case " $hit " in *" $k "*) ;; *) hit="${hit:+$hit }$k" ;; esac
+    done
+  done <<EOF_DESC
+$(_hf_rc_descendants "$root")
+EOF_DESC
+  printf '%s' "$hit"
+}
+
 # Latido: renueva last_seen. La web marca "desconectada" si no hay latido reciente.
 _hf_relay_heartbeat() {
   local sid="$1"
@@ -364,7 +510,8 @@ _hf_relay_heartbeat() {
              jq --argjson t "$(date +%s)" '.last_seen=$t | .status="connected"' "$f" > "$tmp" && mv "$tmp" "$f" ;;
     http:*)  local url r ok; url="$(hf_remote_relay)"; url="${url#http:}"
              r="$(curl -s -m 8 -w '\n%{http_code}' -X POST "${url}/heartbeat" -H "Authorization: Bearer $(hf_auth_token)" -H "Content-Type: application/json" \
-               -d "$(jq -nc --arg s "$sid" '{session_id:$s}')" 2>/dev/null)"
+               -d "$(jq -nc --arg s "$sid" --argjson perms "$(_hf_rc_permissions_arg)" \
+                     '{session_id:$s} + (if $perms != null then {permissions:$perms} else {} end)')" 2>/dev/null)"
              _hf_rc_split_status "$r"; r="$_HF_RC_BODY"
              [ -n "$_HF_RC_CODE" ] && _hf_rc_note_status "$_HF_RC_CODE"
              # Credenciales rechazadas: re-registrarse no sirve; el daemon decide parar.
@@ -475,6 +622,8 @@ hf_remote_control() {
     return 0
   fi
   mkdir -p "$sdir"
+  # macOS: ¿puede este proceso leer Escritorio/Documentos/Descargas? Viaja en el registro.
+  _hf_rc_probe_permissions
   # Conectar = subir la conversación ACTUAL del REPL: asegúrala primero
   # para que la nube se ate a este hilo (1:1) y no a la terminal.
   declare -f hf_repl_session_ensure >/dev/null 2>&1 && hf_repl_session_ensure >/dev/null 2>&1
@@ -539,6 +688,7 @@ hf_remote_control() {
         hf_dim "$(hf_t "open it in the web/app; you'll see this session mirrored and can ask it anything" "ábrela en la web/app; verás esta sesión reflejada y podrás pedirle cualquier cosa")"
       fi ;;
   esac
+  _hf_rc_tcc_warn
   hf_dim "$(hf_t "keep using the CLI normally — web prompts will show up here · /remote stop to stop mirroring" "sigue usando el CLI normal — lo que pidan desde la web aparecerá aquí · /remote stop para detener")"
   echo ""
 
@@ -891,10 +1041,23 @@ _hf_rc_daemon() {
       # Mientras la tarea corre este bucle no hace poll: sin latido propio la
       # web daría la sesión por desconectada a los 30 s (y una tarea larga —
       # armar una página, un video — dura minutos). Un latido cada ~10 s.
-      local ticks=0
+      local ticks=0 tcc_hit="" tcc_new k
       while kill -0 "$runpid" 2>/dev/null; do
         ticks=$((ticks + 1))
         [ $((ticks % 10)) -eq 0 ] && _hf_relay_heartbeat "$sid"
+        # macOS: ¿un comando atorado esperando el permiso de una carpeta protegida?
+        if [ $((ticks % 5)) -eq 0 ]; then
+          tcc_new="$(_hf_rc_tcc_watch "$runpid")"
+          if [ -n "$tcc_new" ]; then
+            for k in $tcc_new; do
+              case " $tcc_hit " in *" $k "*) ;; *) tcc_hit="${tcc_hit:+$tcc_hit }$k" ;; esac
+            done
+            # Aviso inmediato en la web y en la terminal; el latido lleva el permiso faltante
+            _hf_relay_progress "$mid" "$(_hf_rc_tcc_hint "$tcc_new")"
+            printf '  %s\n' "$(_hf_rc_tcc_hint "$tcc_new")" > /dev/tty 2>/dev/null || true
+            _hf_relay_heartbeat "$sid"
+          fi
+        fi
         total=$(wc -l < "$outf" 2>/dev/null | tr -d ' ')
         if [ "${total:-0}" -gt "$sent" ]; then
           new="$(sed -n "$((sent + 1)),${total}p" "$outf")"
@@ -921,6 +1084,10 @@ _hf_rc_daemon() {
       # Sin archivo subido (ruta inexistente, fallo de subida) también se quita:
       # antes la línea viajaba con la ruta absoluta de esta computadora.
       out="$(_hf_rc_strip_send "$out")"
+      # El agente pudo seguir tras el corte, pero quien lee debe saber qué permiso dar
+      [ -n "$tcc_hit" ] && out="${out:+$out
+}
+$(_hf_rc_tcc_hint "$tcc_hit")"
       if [ "$rc_files" != "[]" ]; then
         { printf '  \033[38;5;51m📎\033[0m %s\n' "$(hf_t "sent $(printf '%s' "$rc_files" | jq -r 'length') file(s) to the web" "enviado(s) $(printf '%s' "$rc_files" | jq -r 'length') archivo(s) a la web")"; } > /dev/tty 2>/dev/null || true
       fi
@@ -933,6 +1100,10 @@ _hf_rc_daemon() {
       if _hf_rc_update_due; then
         _hf_rc_update_stop
         exit 0
+      fi
+      # ¿Ya dieron el permiso? Se vuelve a probar cada ~5 min mientras falte algo.
+      if [ $((beats % ${HF_RC_TCC_REPROBE_BEATS:-150})) -eq 0 ] && [ -n "$(_hf_rc_permissions_missing)" ]; then
+        _hf_rc_probe_permissions
       fi
       local wait="${HF_RC_POLL:-2}"
       if [ "$net_fails" -gt 0 ]; then
