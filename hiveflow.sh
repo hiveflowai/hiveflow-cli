@@ -17,7 +17,7 @@ while [ -h "$_hf_src" ]; do
 done
 HIVEFLOW_ROOT="$(cd -P "$(dirname "$_hf_src")" && pwd)"
 
-for _mod in i18n.sh ui.sh config.sh prompts.sh update.sh auth.sh tools.sh router.sh llm.sh metrics.sh tickets.sh workers.sh blurb.sh intake.sh eval.sh deploy.sh review.sh loop.sh remote.sh agents.sh engine.sh agent.sh repl.sh; do
+for _mod in i18n.sh ui.sh config.sh prompts.sh update.sh auth.sh tools.sh router.sh llm.sh metrics.sh tickets.sh workers.sh blurb.sh intake.sh eval.sh deploy.sh review.sh loop.sh remote.sh agents.sh memory.sh engine.sh agent.sh repl.sh; do
   # shellcheck source=/dev/null
   source "$HIVEFLOW_ROOT/lib/core/$_mod"
 done
@@ -58,6 +58,7 @@ case "${1:-}" in
       echo "  hiveflow agent --session <id>   Reanudar una sesión del agente"
       echo "  hiveflow agent --plan \"tarea\"   Plan mode: explora y propone sin ejecutar"
       echo "  hiveflow agent --json \"prompt\"  Salida JSON: {ok, exit, response, tokens_*}"
+      echo "  hiveflow memory [add|edit|rm|mode] [--soul] [--agent <a>]   Soul y Memoria de tus agentes (hiveflow memory help)"
       echo "  hiveflow --version      Versión"
       echo ""
       echo "  Embebible: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL para ollama) configuran el agente por env,"
@@ -72,6 +73,7 @@ case "${1:-}" in
       echo "  hiveflow agent --session <id>   Resume an agent session"
       echo "  hiveflow agent --plan \"task\"    Plan mode: explores and proposes without executing"
       echo "  hiveflow agent --json \"prompt\"  JSON output: {ok, exit, response, tokens_*}"
+      echo "  hiveflow memory [add|edit|rm|mode] [--soul] [--agent <a>]   Soul and Memory of your agents (hiveflow memory help)"
       echo "  hiveflow --version      Version"
       echo ""
       echo "  Embeddable: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL for ollama) configure the agent via env,"
@@ -160,6 +162,12 @@ case "${1:-}" in
     ;;
   agents)
     shift; hf_agents_cmd "$@"; exit $?
+    ;;
+  memory)
+    shift; hf_memory_cmd "$@"; exit $?
+    ;;
+  soul)
+    shift; hf_memory_cmd --soul "$@"; exit $?
     ;;
   env)
     shift; hf_env_cmd "$@"; exit $?
