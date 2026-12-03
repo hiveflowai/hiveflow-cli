@@ -25,6 +25,7 @@ cat > "$TMP/server.py" <<'EOF'
 import http.server, json, socketserver, sys, urllib.parse
 AGENT = 'aaaaaaaaaaaaaaaaaa0b1c2d'
 NEW = 'cccccccccccccccccc0b1c2f'
+RACE = 'dddddddddddddddddd0b1c2a'
 def oid(i): return '%018x' % 0 + '%06x' % i
 def msg(i, direction, frm, to, subject, read=True, trusted=True, att=0, cc=None):
     return {'id': oid(i), 'shortId': oid(i)[-6:], 'direction': direction, 'from': frm, 'to': to, 'cc': cc or [], 'subject': subject,
@@ -41,6 +42,9 @@ state = {
     NEW: {'address': None, 'handle': None, 'domain': 'in.hiveflow.ai', 'enabled': True, 'wakeOn': 'trusted', 'suggestedHandle': 'nueva',
           'usage': {'usedBytes': 0, 'quotaBytes': 2147483648}, 'unread': 0, 'trustedSenders': [], 'pendingSenders': [],
           'sending': {'configured': True, 'perDay': 50, 'sentToday': 0}},
+    RACE: {'address': None, 'handle': None, 'domain': 'in.hiveflow.ai', 'enabled': True, 'wakeOn': 'trusted', 'suggestedHandle': 'tercera',
+           'usage': {'usedBytes': 0, 'quotaBytes': 2147483648}, 'unread': 0, 'trustedSenders': [], 'pendingSenders': [],
+           'sending': {'configured': True, 'perDay': 50, 'sentToday': 0}},
   },
   'messages': [
     msg(0xa00001, 'in', ANA, [ME], 'Invoice for November', read=False, att=1, cc=[{'name': '', 'address': 'bo@example.com'}]),
@@ -67,13 +71,19 @@ class H(http.server.BaseHTTPRequestHandler):
             f.write(json.dumps({'method': method, 'path': self.path, 'body': body}) + '\n')
         p = u.path.split('/')[1:]
         if method == 'GET' and p == ['api', 'agents']:
-            return self.ok([{'_id': AGENT, 'name': 'Abeja'}, {'_id': NEW, 'name': 'Nueva'}])
+            return self.ok([{'_id': AGENT, 'name': 'Abeja'}, {'_id': NEW, 'name': 'Nueva'}, {'_id': RACE, 'name': 'Tercera'}])
         if p[:2] != ['api', 'agents'] or len(p) < 4 or p[3] != 'mail': return self.reply(404, {})
         if p[2] not in state['settings']: return self.reply(404, {'success': False, 'message': 'Agent not found'})
         st = state['settings'][p[2]]; rest = p[4:]
         if rest == []:
             if method == 'PATCH':
                 if 'handle' in body:
+                    locked = {'success': False, 'code': 'handle_locked', 'message': 'The address is permanent'}
+                    if state['mode'] == 'locked':
+                        # Another session claimed it meanwhile
+                        st['handle'] = 'race'; st['address'] = 'race@in.hiveflow.ai'
+                        return self.reply(409, locked)
+                    if st['handle'] and body['handle'] != st['handle']: return self.reply(409, locked)
                     if body['handle'] == 'taken': return self.reply(409, {'success': False, 'message': 'Address taken'})
                     if not body['handle'].isalnum(): return self.reply(400, {'success': False, 'message': 'Use letters and numbers only'})
                     st['handle'] = body['handle']; st['address'] = body['handle'] + '@in.hiveflow.ai'
@@ -221,18 +231,45 @@ has "rm shows freed space" "Email deleted (2 KB freed)" "$OUT"
 
 # ── setup / on / off / wake ──
 run Nueva setup
-check "setup uses the suggested handle" '{"handle":"nueva"}' "$(last '.body | tojson')"
-has "setup message" "Address ready: nueva@in.hiveflow.ai" "$OUT"
+check "claim without a terminal and without --yes fails" "1" "$RC"
+has "claim warns the address is permanent" "This address is permanent: it can't be changed later." "$OUT"
+has "claim hints --yes" 'setup nueva --yes' "$OUT"
+check "claim without confirmation sends nothing" "GET" "$(last .method)"
+_hf_mail_tty() { return 0; }
+OUT=$(echo n | hf_mail_cmd Nueva setup 2>&1); RC=$?
+check "claim on a terminal answered no cancels" "1" "$RC"
+has "claim on a terminal warns first" "! This address is permanent: it can't be changed later." "$OUT"
+has "claim on a terminal asks" "Create nueva@in.hiveflow.ai for Nueva? [y/N]" "$OUT"
+check "claim answered no sends nothing" "GET" "$(last .method)"
+unset -f _hf_mail_tty; _hf_mail_tty() { [ -t 0 ]; }
 run Nueva setup taken -y
 check "taken address fails" "1" "$RC"
 has "409 message" "That address is already taken" "$OUT"
 run Nueva setup "bad handle" -y
 has "400 message from the backend" "Use letters and numbers only" "$OUT"
-run Nueva setup other
-check "changing the address asks first" "1" "$RC"
-has "changing warns the old one stops" "nueva@in.hiveflow.ai will stop receiving email" "$OUT"
-run Nueva setup other@in.hiveflow.ai -y
-check "setup strips the domain" '{"handle":"other"}' "$(last '.body | tojson')"
+_hf_mail_tty() { return 0; }
+OUT=$(echo s | hf_mail_cmd Nueva setup 2>&1); RC=$?
+unset -f _hf_mail_tty; _hf_mail_tty() { [ -t 0 ]; }
+check "claim on a terminal answered yes" "0" "$RC"
+check "setup uses the suggested handle" '{"handle":"nueva"}' "$(last '.body | tojson')"
+has "setup message" "Address ready: nueva@in.hiveflow.ai" "$OUT"
+run Nueva setup other -y
+check "changing the address is refused" "1" "$RC"
+has "changing says it is permanent" "The address of Nueva is permanent: nueva@in.hiveflow.ai." "$OUT"
+check "changing sends no PATCH" "GET" "$(last .method)"
+run Nueva setup nueva@in.hiveflow.ai
+check "setup with the same address (domain stripped) only shows it" "0" "$RC"
+check "same address sends no PATCH" "GET" "$(last .method)"
+has "same address: permanent note" "This address is permanent" "$OUT"
+mode locked; run Tercera setup tercera -y; mode ok
+check "backend 409 handle_locked fails" "1" "$RC"
+check "handle_locked came from the PATCH" '{"handle":"tercera"}' "$(grep PATCH "$TMP/requests.jsonl" | tail -n 1 | jq -c .body)"
+has "handle_locked message" "The address of Tercera is permanent: race@in.hiveflow.ai." "$OUT"
+hasnt "handle_locked is not 'taken'" "already taken" "$OUT"
+HF_LANG=es; run Nueva setup otra -y; HF_LANG=en
+has "permanent message in Spanish" "La dirección de Nueva es permanente: nueva@in.hiveflow.ai." "$OUT"
+HF_LANG=es; _hf_mail_tty() { return 1; }; OUT=$(hf_mail_cmd Nueva setup 2>&1 </dev/null); unset -f _hf_mail_tty; _hf_mail_tty() { [ -t 0 ]; }; HF_LANG=en
+has "Spanish: existing address shows it is permanent" "La dirección es permanente: no se podrá cambiar después." "$OUT"
 run Abeja setup
 check "setup without handle on an address only shows it" "GET" "$(last .method)"
 run Abeja off
@@ -279,6 +316,8 @@ run Abeja frobnicate
 check "unknown subcommand" "1" "$RC"
 run help
 has "help" "/mail <agent> trust [add|rm|verify]" "$OUT"
+has "help: address is permanent" "create its address (permanent" "$OUT"
+hasnt "help: no 'change' address" "change its address" "$OUT"
 run
 has "needs an agent" "Which agent?" "$OUT"
 run bbbbbbbbbbbbbbbbbbbbbbbb

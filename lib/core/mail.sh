@@ -9,7 +9,7 @@
 #   hiveflow mail <agent> reply <id> [--all] ["text…" | stdin]
 #   hiveflow mail <agent> unread <id>               mark it unread again
 #   hiveflow mail <agent> rm <id> [-y]
-#   hiveflow mail <agent> setup [handle] [-y]       claim or change the address
+#   hiveflow mail <agent> setup [handle] [-y]       claim the address (permanent: it can never be changed)
 #   hiveflow mail <agent> on|off
 #   hiveflow mail <agent> wake trusted|all          who can give it orders by email
 #   hiveflow mail <agent> trust [add|rm|verify] …   trusted senders (add asks for the 6-digit code)
@@ -22,6 +22,10 @@
 _hf_mail_fail() {
   local msg
   msg="$(printf '%s' "$HF_MEM_BODY" | jq -r '.message // .error // empty' 2>/dev/null)"
+  if [ "$HF_MEM_CODE" = 409 ] && [ "$(printf '%s' "$HF_MEM_BODY" | jq -r '.code // empty' 2>/dev/null)" = handle_locked ]; then
+    _hf_mail_locked
+    return 1
+  fi
   case "$HF_MEM_CODE" in
     409) hf_err "$(hf_t "That address is already taken" "Esa dirección ya está ocupada")"; [ -n "$msg" ] && hf_dim "$msg" ;;
     429) hf_err "$(hf_t "Daily sending limit reached — try again tomorrow" "Límite diario de envíos alcanzado — intenta mañana")"; [ -n "$msg" ] && hf_dim "$msg" ;;
@@ -37,6 +41,19 @@ _hf_mail_fail() {
   esac
   return 1
 }
+
+# The address is permanent: "The address of <agent> is permanent: <address>."
+# Takes it from HF_MAIL or, if unknown (e.g. claimed meanwhile), reads the settings again.
+_hf_mail_locked() {
+  local addr; addr="$(printf '%s' "${HF_MAIL:-}" | jq -r '.address // empty' 2>/dev/null)"
+  if [ -z "$addr" ] && _hf_tabs_req GET "agents/$HF_TAB_ID/mail"; then
+    addr="$(printf '%s' "$HF_MEM_BODY" | jq -r '.data.address // empty' 2>/dev/null)"
+  fi
+  hf_err "$(hf_t "The address of $HF_TAB_NAME is permanent: ${addr:-?}." "La dirección de $HF_TAB_NAME es permanente: ${addr:-?}.")"
+}
+
+# Is there someone to answer a confirmation? (a function so the tests can stub it)
+_hf_mail_tty() { [ -t 0 ]; }
 
 _hf_mail_mb() { awk -v b="${1:-0}" 'BEGIN { m = b / 1048576; if (m < 10) printf "%.1f", m; else printf "%d", m }'; }
 _hf_mail_size() { awk -v b="${1:-0}" 'BEGIN { if (b >= 1048576) printf "%.1f MB", b/1048576; else if (b >= 1024) printf "%d KB", b/1024; else printf "%d B", b }'; }
@@ -55,7 +72,7 @@ _hf_mail_header() {
     echo -e "  ${HF_C_BOLD}Mail · 🤖 $HF_TAB_NAME${HF_C_RESET}"
     local sug; sug="$(printf '%s' "$HF_MAIL" | jq -r '(.suggestedHandle // "") + "@" + (.domain // "in.hiveflow.ai")')"
     hf_dim "$(hf_t "$HF_TAB_NAME has no email address yet. Suggested: $sug" "$HF_TAB_NAME aún no tiene correo. Sugerida: $sug")"
-    hf_dim "$(hf_t "Create it:" "Créala:") $(_hf_tabs_hint mail) setup [handle]"
+    hf_dim "$(hf_t "Create it:" "Créala:") $(_hf_tabs_hint mail) setup [handle] $(hf_t "(permanent: it can't be changed later)" "(permanente: no se podrá cambiar después)")"
     echo ""
     return 1
   fi
@@ -232,25 +249,39 @@ _hf_mail_patch() {
   hf_ok "$2"
 }
 
+# Claims the address. It is permanent: once created it can't be changed or reused,
+# so it asks first (s/N on a terminal; without one, --yes is required).
 hf_mail_setup() {
-  local handle="$1" yes="$2" addr sug
+  local handle="$1" yes="$2" addr sug cur warn
   _hf_mail_settings || return 1
   addr="$(printf '%s' "$HF_MAIL" | jq -r '.address // empty')"
+  cur="$(printf '%s' "$HF_MAIL" | jq -r '.handle // empty')"
   sug="$(printf '%s' "$HF_MAIL" | jq -r '.suggestedHandle // empty')"
   handle="${handle%%@*}"
-  if [ -z "$handle" ]; then
-    if [ -n "$addr" ]; then
-      _hf_mail_header
-      hf_dim "$(hf_t "To change it: $(_hf_tabs_hint mail) setup <new-handle> (the old address stops receiving)" "Para cambiarla: $(_hf_tabs_hint mail) setup <nuevo-nombre> (la anterior deja de recibir)")"
-      echo ""
-      return 0
+  if [ -n "$addr" ]; then
+    [ -z "$cur" ] && cur="${addr%%@*}"
+    if [ -n "$handle" ] && [ "$handle" != "$cur" ]; then
+      _hf_mail_locked
+      return 1
     fi
+    _hf_mail_header
+    hf_dim "$(hf_t "This address is permanent: it can't be changed later." "La dirección es permanente: no se podrá cambiar después.")"
+    echo ""
+    return 0
+  fi
+  if [ -z "$handle" ]; then
     handle="$sug"
     [ -z "$handle" ] && { hf_err "$(hf_t "Usage: hiveflow mail <agent> setup <handle>" "Uso: hiveflow mail <agente> setup <nombre>")"; return 1; }
   fi
-  if [ -n "$addr" ] && [ "$yes" != 1 ]; then
-    hf_warn "$(hf_t "$addr will stop receiving email." "$addr dejará de recibir correo.")"
-    _hf_tabs_confirm "$(hf_t "Change it to $handle@…?" "¿Cambiarla a $handle@…?")" || return 1
+  warn="$(hf_t "This address is permanent: it can't be changed later." "La dirección es permanente: no se podrá cambiar después.")"
+  if [ "$yes" != 1 ]; then
+    if ! _hf_mail_tty; then
+      hf_err "$warn"
+      hf_dim "$(hf_t "To confirm without a terminal: $(_hf_tabs_hint mail) setup $handle --yes" "Para confirmar sin terminal: $(_hf_tabs_hint mail) setup $handle --yes")"
+      return 1
+    fi
+    hf_warn "$warn"
+    _hf_tabs_confirm "$(hf_t "Create $handle@$(printf '%s' "$HF_MAIL" | jq -r '.domain // "in.hiveflow.ai"') for $HF_TAB_NAME?" "¿Crear $handle@$(printf '%s' "$HF_MAIL" | jq -r '.domain // "in.hiveflow.ai"') para $HF_TAB_NAME?")" || return 1
   fi
   _hf_tabs_req PATCH "agents/$HF_TAB_ID/mail" "$(jq -cn --arg h "$handle" '{handle: $h}')" || { _hf_mail_fail; return 1; }
   hf_ok "$(hf_t "Address ready" "Dirección lista"): $(printf '%s' "$HF_MEM_BODY" | jq -r '.data.address // empty')"
@@ -311,7 +342,7 @@ hf_mail_help() {
   echo "  /mail <agent> send --to a@b [--to …] [--cc …] --subject \"…\" [--body \"…\" | stdin]"
   echo "  /mail <agent> reply <id> [--all] \"…\"           $(hf_t "reply (--all: to everyone)" "responder (--all: a todos)")"
   echo "  /mail <agent> unread <id> · rm <id> [-y]        $(hf_t "mark unread · delete" "marcar no leído · borrar")"
-  echo "  /mail <agent> setup [handle]                    $(hf_t "create or change its address" "crear o cambiar su dirección")"
+  echo "  /mail <agent> setup [handle] [--yes]            $(hf_t "create its address (permanent: it can't be changed later)" "crear su dirección (permanente: no se podrá cambiar después)")"
   echo "  /mail <agent> on|off                            $(hf_t "turn its mail on or off" "encender o apagar su correo")"
   echo "  /mail <agent> wake trusted|all                  $(hf_t "who can give it orders by email (trusted is recommended)" "quién puede darle órdenes por correo (trusted es lo recomendado)")"
   echo "  /mail <agent> trust [add|rm|verify] <email>     $(hf_t "trusted senders; add sends a 6-digit code to that email" "remitentes de confianza; add manda un código de 6 dígitos a ese correo")"
