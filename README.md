@@ -171,6 +171,19 @@ The tabs next to an agent's chat in the apps (only for the agent's owner). `<age
 
 Ids: the 6 characters the lists show. From your shell: `hiveflow feed|ideas|goals|proactive …`.
 
+#### Mail
+Each agent can have its own address (`<handle>@in.hiveflow.ai`): it receives and sends email, and takes orders by email from your trusted senders. Owner only.
+
+| | |
+|---|---|
+| `/mail <agent> [--sent] [--unread] [--limit N]` | Inbox (or sent) with the address, storage used (of 2 GB) and sends today vs. the daily limit |
+| `/mail <agent> read <id>` | Headers, text and attachment links (signed, 15 min). HTML is never rendered: an HTML-only email shows its text |
+| `/mail <agent> send --to a@b [--to …] [--cc …] --subject "…" [--body "…"]` | Send; without `--body` the text comes from stdin |
+| `/mail <agent> reply <id> [--all] "…"` · `unread <id>` · `rm <id> [-y]` | Reply (to everyone) · mark unread · delete |
+| `/mail <agent> setup [handle] [--yes]` | Create the address (the suggested handle if you leave it out). It is permanent: it can't be changed later, so it asks first (`--yes` without a terminal) |
+| `/mail <agent> on\|off` · `wake trusted\|all` | Turn it on/off · who can give it orders by email |
+| `/mail <agent> trust [add\|rm\|verify] <email>` | Trusted senders; `add` emails a 6-digit code and asks for it (`--code` to pass it) |
+
 Also from your shell: `hiveflow agents`, `hiveflow agents <name>`. Attachment names and URLs are clickable links (OSC 8) in iTerm2, VS Code, WezTerm, Ghostty and Kitty; in macOS Terminal.app the URL is printed on its own line (cmd + double-click opens it). `HF_LINKS=0` forces plain URLs. (The swarm's per-agent tool picker lives under `/swarm tool list|choose|set`.)
 
 ### 💬 Direct API chat (no CLIs, no tools)
@@ -234,7 +247,7 @@ hiveflow tickets watch
 ## Tests
 
 ```bash
-npm test        # 51 suites (full agentic engine + hiveflow shim, offline with mocks)
+npm test        # 52 suites (full agentic engine + hiveflow shim, offline with mocks)
 ```
 
 ## Requirements

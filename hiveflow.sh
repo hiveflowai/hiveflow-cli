@@ -17,7 +17,7 @@ while [ -h "$_hf_src" ]; do
 done
 HIVEFLOW_ROOT="$(cd -P "$(dirname "$_hf_src")" && pwd)"
 
-for _mod in i18n.sh ui.sh config.sh prompts.sh update.sh auth.sh tools.sh router.sh llm.sh metrics.sh tickets.sh workers.sh blurb.sh intake.sh eval.sh deploy.sh review.sh loop.sh remote.sh agents.sh memory.sh tabs.sh engine.sh agent.sh repl.sh; do
+for _mod in i18n.sh ui.sh config.sh prompts.sh update.sh auth.sh tools.sh router.sh llm.sh metrics.sh tickets.sh workers.sh blurb.sh intake.sh eval.sh deploy.sh review.sh loop.sh remote.sh agents.sh memory.sh tabs.sh mail.sh engine.sh agent.sh repl.sh; do
   # shellcheck source=/dev/null
   source "$HIVEFLOW_ROOT/lib/core/$_mod"
 done
@@ -61,6 +61,7 @@ case "${1:-}" in
       echo "  hiveflow memory [add|edit|rm|mode] [--soul] [--agent <a>]   Soul y Memoria de tus agentes (hiveflow memory help)"
       echo "  hiveflow feed|ideas|goals <agente> …   Feed, Ideas y Goals de un agente (hiveflow ideas help)"
       echo "  hiveflow proactive <agente> [on|off] [--hour H]   Ideas cada mañana"
+      echo "  hiveflow mail <agente> [read|send|reply|setup|trust …]   El correo del agente (hiveflow mail help)"
       echo "  hiveflow --version      Versión"
       echo ""
       echo "  Embebible: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL para ollama) configuran el agente por env,"
@@ -78,6 +79,7 @@ case "${1:-}" in
       echo "  hiveflow memory [add|edit|rm|mode] [--soul] [--agent <a>]   Soul and Memory of your agents (hiveflow memory help)"
       echo "  hiveflow feed|ideas|goals <agent> …   An agent's Feed, Ideas and Goals (hiveflow ideas help)"
       echo "  hiveflow proactive <agent> [on|off] [--hour H]   Ideas every morning"
+      echo "  hiveflow mail <agent> [read|send|reply|setup|trust …]   The agent's email (hiveflow mail help)"
       echo "  hiveflow --version      Version"
       echo ""
       echo "  Embeddable: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL for ollama) configure the agent via env,"
@@ -184,6 +186,9 @@ case "${1:-}" in
     ;;
   proactive)
     shift; hf_proactive_cmd "$@"; exit $?
+    ;;
+  mail)
+    shift; hf_mail_cmd "$@"; exit $?
     ;;
   env)
     shift; hf_env_cmd "$@"; exit $?
