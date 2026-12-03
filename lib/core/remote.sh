@@ -657,6 +657,13 @@ hf_remote_control() {
     esac
     [ $# -gt 0 ] && shift
   done
+  # Servicio (launchd/systemd con HF_RC_RESTART_ON_UPDATE=1 y semilla fija): al
+  # reiniciarse —versión nueva del CLI, reboot— retoma SU conversación. Sin esto
+  # cada arranque abría una vacía y la del teléfono "desaparecía". En el REPL no
+  # aplica: ahí la conversación sigue al hilo (/new abre otra).
+  if [ -z "$conv_arg" ] && [ "${HF_RC_RESTART_ON_UPDATE:-0}" = "1" ] && [ -s "$sdir/conversation" ]; then
+    conv_arg="$(cat "$sdir/conversation" 2>/dev/null)"
+  fi
   if [ -n "$agent_ref" ]; then
     if ! _hf_rc_resolve_agent "$agent_ref"; then
       hf_err "$(hf_t "Agent not found: $agent_ref (check the name in the Agents tab)" "No encontré el agente: $agent_ref (revisa el nombre en la pestaña Agentes)")"
