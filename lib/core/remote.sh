@@ -448,6 +448,25 @@ _hf_rc_tcc_hint() {
        "⚠️ macOS bloqueó el acceso a $labels en $host: el comando se quedó esperando un permiso que no se puede aceptar a distancia. Para darlo, en esa Mac: Configuración del Sistema → Privacidad y seguridad → Acceso total al disco, agrega $app y reinicia el Remote Control."
 }
 
+# Carpetas sin acceso que la tarea menciona (en lo que pidieron o en la respuesta).
+# Cubre el caso en que macOS niega de inmediato ("Operation not permitted"): no
+# hay comando colgado que cortar, pero quien lee igual debe saber qué permiso dar.
+_hf_rc_tcc_mentioned() {
+  local text missing k re hit=""
+  text="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')"
+  missing="$(_hf_rc_permissions_missing)"
+  for k in $missing; do
+    case "$k" in
+      desktop)   re='desktop|escritorio' ;;
+      documents) re='documents|documentos' ;;
+      downloads) re='downloads|descargas' ;;
+      *) continue ;;
+    esac
+    printf '%s' "$text" | grep -Eq "$re" && hit="${hit:+$hit }$k"
+  done
+  printf '%s' "$hit"
+}
+
 # Aviso en la terminal al conectar (también lo ve quien instala)
 _hf_rc_tcc_warn() {
   local missing; missing="$(_hf_rc_permissions_missing)"
@@ -1084,6 +1103,9 @@ _hf_rc_daemon() {
       # Sin archivo subido (ruta inexistente, fallo de subida) también se quita:
       # antes la línea viajaba con la ruta absoluta de esta computadora.
       out="$(_hf_rc_strip_send "$out")"
+      # Sin corte, pero la tarea tocaba una carpeta que macOS no deja leer
+      [ -z "$tcc_hit" ] && _hf_rc_tcc_enabled && tcc_hit="$(_hf_rc_tcc_mentioned "$text
+$out")"
       # El agente pudo seguir tras el corte, pero quien lee debe saber qué permiso dar
       [ -n "$tcc_hit" ] && out="${out:+$out
 }

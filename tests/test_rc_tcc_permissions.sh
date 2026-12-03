@@ -110,6 +110,14 @@ _assert_contains "aviso al conectar" "macOS no deja que HiveFlow lea: Escritorio
 echo '{"desktop":"ok","documents":"ok","downloads":"ok"}' > "$(_hf_rc_state_dir)/permissions.json"
 _assert "con todo ok no avisa" "$(_hf_rc_tcc_warn)" ""
 
+echo "=== negado de inmediato: la tarea menciona la carpeta"
+echo '{"desktop":"denied","documents":"ok","downloads":"denied"}' > "$(_hf_rc_state_dir)/permissions.json"
+_assert "pregunta por el escritorio" "$(_hf_rc_tcc_mentioned "¿Qué hay en el Escritorio?")" "desktop"
+_assert "respuesta en inglés con la ruta" "$(_hf_rc_tcc_mentioned "ls: /Users/x/Desktop: Operation not permitted")" "desktop"
+_assert "documentos sí tiene acceso: no avisa" "$(_hf_rc_tcc_mentioned "abre Documentos")" ""
+_assert "varias" "$(_hf_rc_tcc_mentioned "mueve de Descargas al escritorio")" "desktop downloads"
+_assert "nada que ver" "$(_hf_rc_tcc_mentioned "corre los tests")" ""
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
