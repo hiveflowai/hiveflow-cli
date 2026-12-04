@@ -78,7 +78,7 @@ pub fn tool_installed(tool: &str) -> bool {
 pub fn tools_list() {
     println!();
     println!("  {:<8} {} {}", "TOOL", crate::core::tickets::pad(&t("STATUS", "ESTADO"), 11), t("DESCRIPTION", "DESCRIPCIÓN"));
-    println!("  {:<8} {} {}", "────", crate::core::tickets::pad("──────", 11), "───────────");
+    println!("  {} {} {}", crate::core::tickets::pad("────", 8), crate::core::tickets::pad("──────", 11), "───────────");
     for tl in TOOLS {
         if tool_installed(tl) {
             println!("  {:<8} {}{}{} {}", tl, ui::GREEN, crate::core::tickets::pad(&t("installed", "instalado"), 11), ui::RESET, tool_desc(tl));

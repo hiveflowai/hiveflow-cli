@@ -1,0 +1,3 @@
+hola, escribe una funcion
+/use gemini
+investiga la documentacion

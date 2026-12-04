@@ -134,10 +134,13 @@ pub fn linkify(s: &str) -> String {
     re.replace_all(s, "\x1b]8;;$1\x1b\\$1\x1b]8;;\x1b\\").to_string()
 }
 
-/// `read -r -p prompt`: lee una línea de stdin (sin el salto).
+/// `read -r -p prompt`: lee una línea de stdin (sin el salto). Como `read -p`, el
+/// prompt va a stderr y solo si stdin es una terminal.
 pub fn read_line(prompt: &str) -> Option<String> {
-    print!("{prompt}");
-    let _ = std::io::stdout().flush();
+    if std::io::stdin().is_terminal() {
+        eprint!("{prompt}");
+        let _ = std::io::stderr().flush();
+    }
     let mut s = String::new();
     match std::io::stdin().read_line(&mut s) {
         Ok(0) => None,
@@ -149,8 +152,8 @@ pub fn read_line(prompt: &str) -> Option<String> {
 /// `read -r -s -p prompt`: sin eco si hay TTY.
 pub fn read_secret(prompt: &str) -> Option<String> {
     if !std::io::stdin().is_terminal() { return read_line(prompt); }
-    print!("{prompt}");
-    let _ = std::io::stdout().flush();
+    eprint!("{prompt}");
+    let _ = std::io::stderr().flush();
     let _ = crossterm::terminal::enable_raw_mode();
     let mut s = String::new();
     let mut buf = [0u8; 1];

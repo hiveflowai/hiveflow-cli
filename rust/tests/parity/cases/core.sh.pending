@@ -1,8 +1,0 @@
-# Requieren el REPL portado (el login corre al entrar a `hiveflow` sin argumentos).
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-2 t core-login-device-ok     "$c/device-ok.json"     - --
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-2 t core-login-device-denied "$c/device-denied.json" - --
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-2 t core-login-device-404    "$c/device-404.json"    - --
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-1 t core-login-token-ok      "$c/token-ok.json"      - --
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-1 t core-login-token-bad     "$c/token-bad.json"     - --
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-1-empty t core-login-token-empty - - --
-# FAKE_BIN=$c/bin STDIN_FILE=$c/in-3 t core-login-invalid       - - --

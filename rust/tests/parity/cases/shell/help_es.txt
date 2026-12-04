@@ -1,0 +1,7 @@
+/lang es
+/help
+/help tickets
+/help loop
+/help remote
+/status
+/lang en

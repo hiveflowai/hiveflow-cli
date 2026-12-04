@@ -12,7 +12,7 @@
 //! "fire and forget" (`( _hf_rc_append … ) &`) son hilos que se esperan al salir.
 use crate::core::{agent, auth, config, i18n::{is_es, t}, intake, metrics, repl, ui, update};
 use serde_json::{json, Map, Value};
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -1325,22 +1325,49 @@ pub fn remote_sessions() -> Value {
     if let Some(url) = r.strip_prefix("http:") {
         let h = http("GET", &format!("{url}/sessions"), None, 10);
         if h.code == "000" { return json!([]); }
+        // cuerpo vacío: jq no recibe nada y no imprime (Null)
         return parse(&h.body);
     }
     json!([])
 }
 
-/// Líneas de `/remote sessions`. [-] El backend responde `{sessions:[…]}` y bash lo
-/// recorre como lista (no imprime nada); aquí se aceptan las dos formas.
-pub fn sessions_lines(v: &Value) -> Vec<String> {
-    let list = match v { Value::Object(o) => o.get("sessions").cloned().unwrap_or(Value::Null), o => o.clone() };
+/// Líneas de `/remote sessions` (`jq -r '.[] | …'`). Err = jq falla (sale 5): p. ej.
+/// un objeto de error del backend. [-] El backend responde `{sessions:[…]}`, que en
+/// bash también hace fallar a jq; aquí esa forma se recorre como la lista.
+pub fn sessions_lines(v: &Value) -> Result<Vec<String>, String> {
+    let items: Vec<Value> = match v {
+        Value::Null => return Ok(vec![]),
+        Value::Object(o) => match o.get("sessions") {
+            Some(Value::Array(a)) => a.clone(),
+            _ => o.values().cloned().collect(),
+        },
+        Value::Array(a) => a.clone(),
+        o => return Err(format!("jq: error (at <stdin>:0): Cannot iterate over {}", jq_type(o))),
+    };
     let (c, d) = (t("connected", "conectada"), t("disconnected", "desconectada"));
-    list.as_array().into_iter().flatten().map(|s| {
+    let mut out = vec![];
+    for s in items {
+        if !(s.is_object() || s.is_null()) {
+            return Err(format!("jq: error (at <stdin>:0): Cannot index {} with string \"status\"", jq_type(&s)));
+        }
         let on = jr(s.get("status")) == "connected";
         let host = { let h = jr(s.get("host")); if h.is_empty() { "?".into() } else { h } };
         let cwd = { let h = jr(s.get("cwd")); if h.is_empty() { "?".into() } else { h } };
-        format!("  {} {}  {host}:{cwd}  {}", if on { "\u{25cf}" } else { "\u{25cb}" }, jr(s.get("session_id")), if on { &c } else { &d })
-    }).collect()
+        out.push(format!("  {} {}  {host}:{cwd}  {}", if on { "\u{25cf}" } else { "\u{25cb}" }, jr(s.get("session_id")), if on { &c } else { &d }));
+    }
+    Ok(out)
+}
+
+fn jq_type(v: &Value) -> &'static str {
+    match v { Value::Null => "null", Value::Bool(_) => "boolean", Value::Number(_) => "number", Value::String(_) => "string", Value::Array(_) => "array", Value::Object(_) => "object" }
+}
+
+/// `hiveflow remote sessions`
+fn sessions_cmd() -> i32 {
+    match sessions_lines(&remote_sessions()) {
+        Ok(ls) => { for l in ls { println!("{l}"); } 0 }
+        Err(e) => { eprintln!("{e}"); 5 }
+    }
 }
 
 fn help() {
@@ -1386,7 +1413,7 @@ pub fn cmd(args: &[String]) -> i32 {
     let rest: Vec<String> = args.iter().skip(1).cloned().collect();
     let rc = match sub {
         "add" => remote_add(&rest),
-        "sessions" => { for l in sessions_lines(&remote_sessions()) { println!("{l}"); } 0 }
+        "sessions" => sessions_cmd(),
         "remove" | "rm" => remote_remove(&rest),
         "list" | "ls" => remote_list(),
         "relay" => {
@@ -1478,14 +1505,128 @@ mod tests {
     #[test]
     fn sessions_both_shapes() {
         let arr = json!([{"session_id":"s1","host":"h","cwd":"/c","status":"connected"},{"session_id":"s2","status":"disconnected"}]);
-        let l = sessions_lines(&arr);
+        let l = sessions_lines(&arr).unwrap();
         assert_eq!(l, vec!["  \u{25cf} s1  h:/c  connected", "  \u{25cb} s2  ?:?  disconnected"]);
-        assert_eq!(sessions_lines(&json!({"sessions": arr})), l);
-        assert!(sessions_lines(&json!({})).is_empty());
+        assert_eq!(sessions_lines(&json!({"sessions": arr})).unwrap(), l);
+        assert!(sessions_lines(&json!({})).unwrap().is_empty());
+        assert!(sessions_lines(&json!({"error":"boom"})).is_err());
+        assert!(sessions_lines(&Value::Null).unwrap().is_empty());
     }
 
     #[test]
     fn run_ids() {
         assert_eq!(run_id("T-1", "local"), format!("run-{}", &intake::md5_hex(b"T-1local")[..10]));
     }
+
+    /// Entorno aislado para las pruebas de TCC (port de tests/test_rc_tcc_permissions.sh).
+    struct TccEnv { _g: std::sync::MutexGuard<'static, ()>, dir: tempfile::TempDir, old: Vec<(String, Option<String>)> }
+    impl TccEnv {
+        fn new() -> TccEnv {
+            let g = crate::agent::tool_calling::test_env_lock();
+            let dir = tempfile::tempdir().unwrap();
+            let keys = ["HF_CONFIG_DIR", "HF_LANG", "HIVEFLOW_LANG", "HF_RC_TCC_FORCE", "HF_RC_TCC_HOME", "HF_RC_TCC_PROBE_SECS", "HF_RC_TCC_WAIT", "HF_RC_SID", "HOSTNAME", "TERM_PROGRAM", "PATH"];
+            let old = keys.iter().map(|k| (k.to_string(), std::env::var(k).ok())).collect();
+            let h = dir.path().join("home");
+            for d in ["Desktop", "Documents", "Downloads"] { std::fs::create_dir_all(h.join(d)).unwrap(); }
+            std::fs::create_dir_all(dir.path().join("cfg")).unwrap();
+            std::fs::write(dir.path().join("cfg/config.json"), r#"{"remote":{"relay":"http:http://127.0.0.1:1/api/rc"},"auth":{"token":"tok"}}"#).unwrap();
+            // `ls` colgado sobre el Escritorio (como cuando macOS espera el permiso)
+            let bin = dir.path().join("bin");
+            std::fs::create_dir_all(&bin).unwrap();
+            let desk = h.join("Desktop");
+            std::fs::write(bin.join("ls"), format!("#!/bin/sh\ncase \"$*\" in *'{}'*) sleep 30 ;; *) exec /bin/ls \"$@\" ;; esac\n", desk.display())).unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(bin.join("ls"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            std::env::set_var("PATH", format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default()));
+            std::env::set_var("HF_CONFIG_DIR", dir.path().join("cfg"));
+            std::env::set_var("HF_RC_TCC_FORCE", "1");
+            std::env::set_var("HF_RC_TCC_HOME", &h);
+            std::env::set_var("HF_RC_TCC_PROBE_SECS", "1");
+            std::env::set_var("HF_RC_TCC_WAIT", "1");
+            std::env::set_var("HF_RC_SID", "s-tcc");
+            std::env::set_var("HOSTNAME", "mini.local");
+            std::env::remove_var("TERM_PROGRAM");
+            TccEnv { _g: g, dir, old }
+        }
+        fn home(&self) -> PathBuf { self.dir.path().join("home") }
+    }
+    impl Drop for TccEnv {
+        fn drop(&mut self) {
+            for (k, v) in &self.old { match v { Some(v) => std::env::set_var(k, v), None => std::env::remove_var(k) } }
+        }
+    }
+
+    #[test]
+    fn tcc_probe_permissions_hint_and_watch() {
+        let e = TccEnv::new();
+        let h = e.home();
+        // prueba de acceso
+        assert_eq!(probe_folder(&h.join("Downloads").to_string_lossy()), "ok");
+        assert_eq!(probe_folder(&h.join("Desktop").to_string_lossy()), "blocked");
+        let docs = h.join("Documents");
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&docs, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if unsafe { libc::getuid() } != 0 { assert_eq!(probe_folder(&docs.to_string_lossy()), "denied"); }
+        std::fs::set_permissions(&docs, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(probe_folder(&e.dir.path().join("nope").to_string_lossy()), "ok");
+
+        // permisos de la sesión: las tres en paralelo
+        let t0 = std::time::Instant::now();
+        probe_permissions();
+        assert!(t0.elapsed().as_secs() <= 3);
+        assert_eq!(permissions_json(), r#"{"desktop":"blocked","documents":"ok","downloads":"ok"}"#);
+        assert_eq!(permissions_missing(), "desktop");
+        assert_eq!(permissions_arg().unwrap(), json!({"desktop":"blocked","documents":"ok","downloads":"ok"}));
+        // viaja en register (el latido se prueba contra el relay falso en tests/shell_remote.rs)
+        assert_eq!(register_body("s-tcc", "", false)["permissions"]["desktop"], "blocked");
+        let _ = std::fs::remove_file(state_dir().join("permissions.json"));
+        assert!(register_body("s-tcc", "", false).get("permissions").is_none());
+        probe_permissions();
+
+        // vigilante: corta el cat sobre el Escritorio, no el de Descargas
+        let desk = h.join("Desktop/espera");
+        let dl = h.join("Downloads/espera");
+        for f in [&desk, &dl] { assert!(Command::new("mkfifo").arg(f).status().unwrap().success()); }
+        let mut bgc = Command::new("sh").arg("-c").arg(format!("cat '{}' & cat '{}' & wait", desk.display(), dl.display())).spawn().unwrap();
+        std::thread::sleep(Duration::from_secs(2));
+        assert_eq!(tcc_watch(bgc.id()), "desktop");
+        std::thread::sleep(Duration::from_millis(500));
+        let alive = |p: &Path| Command::new("pgrep").arg("-f").arg(format!("cat {}", p.display())).stdout(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
+        assert!(!alive(&desk), "el cat del Escritorio ya no existe");
+        assert!(alive(&dl), "el de Descargas (con acceso) sigue");
+        assert_eq!(parse(&permissions_json())["desktop"], "blocked");
+        std::env::set_var("HF_RC_TCC_WAIT", "999");
+        assert_eq!(tcc_watch(bgc.id()), "");
+        let _ = Command::new("pkill").arg("-P").arg(bgc.id().to_string()).status();
+        let _ = bgc.kill(); let _ = bgc.wait();
+
+        // ayuda
+        let hint = tcc_hint("desktop documents");
+        // El idioma es global del proceso (otras pruebas corren en paralelo): se
+        // comprueba en inglés; el español sale del mismo `tr2` y lo cubre la paridad.
+        for s in ["Desktop, Documents", "on mini:", "Full Disk Access", "add /bin/bash"] { assert!(hint.contains(s), "{s}: {hint}"); }
+        std::env::set_var("TERM_PROGRAM", "Apple_Terminal");
+        assert!(tcc_hint("desktop").contains("add Terminal"));
+        std::env::remove_var("TERM_PROGRAM");
+
+        // negado de inmediato: la tarea menciona la carpeta
+        std::fs::write(state_dir().join("permissions.json"), "{\"desktop\":\"denied\",\"documents\":\"ok\",\"downloads\":\"denied\"}\n").unwrap();
+        assert_eq!(tcc_mentioned("¿Qué hay en el Escritorio?"), "desktop");
+        assert_eq!(tcc_mentioned("ls: /Users/x/Desktop: Operation not permitted"), "desktop");
+        assert_eq!(tcc_mentioned("abre Documentos"), "");
+        assert_eq!(tcc_mentioned("open Documents"), "");
+        assert_eq!(tcc_mentioned("mueve de Descargas al escritorio"), "desktop downloads");
+        assert_eq!(tcc_mentioned("corre los tests"), "");
+        assert_eq!(tcc_labels("desktop downloads"), "Desktop, Downloads");
+    }
+
+    #[test]
+    fn instructions_by_origin() {
+        let _e = TccEnv::new();
+        let p = prompt_with_files("haz X", "agent", "Cobranza");
+        for s in ["HiveFlow agent \"Cobranza\"", "RESULTS", "HF_SEND: /absolute/path", "autonomous agent"] { assert!(p.contains(s), "{s}"); }
+        assert!(p.starts_with("haz X\n\n"));
+        assert!(prompt_with_files("haz X", "web", "").contains("web chat"));
+    }
+
 }

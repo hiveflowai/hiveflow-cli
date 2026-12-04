@@ -21,4 +21,12 @@ t core-env-domain         - -                -- env example.com/
 t core-env-prod           - -                -- env prod
 t core-env-reset          - "$c/auth.json"   -- env reset
 t core-tickets-bad        - -                -- tickets nope
+# Login (corre al entrar a `hiveflow` sin argumentos: REPL con stdin de archivo)
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-2 t core-login-device-ok     "$c/device-ok.json"     - --
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-2 t core-login-device-denied "$c/device-denied.json" - --
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-2 t core-login-device-404    "$c/device-404.json"    - --
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-1 t core-login-token-ok      "$c/token-ok.json"      - --
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-1 t core-login-token-bad     "$c/token-bad.json"     - --
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-1-empty t core-login-token-empty - - --
+FAKE_BIN=$c/bin STDIN_FILE=$c/in-3 t core-login-invalid       - - --
 echo "core: $fail fallos"; exit "$fail"

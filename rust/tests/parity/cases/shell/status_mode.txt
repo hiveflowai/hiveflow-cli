@@ -1,0 +1,9 @@
+/status
+/mode
+/mode safe
+/status
+/mode auto
+/use claude
+/use nope
+/route
+/route escribe una funcion

@@ -1,0 +1,1 @@
+[{"method":"GET","path":"/api/rc/sessions","status":200,"body":[{"session_id":"sess-a","host":"mac","cwd":"/x","status":"connected"},{"session_id":"sess-b","status":"disconnected"}]}]

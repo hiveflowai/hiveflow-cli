@@ -1,0 +1,7 @@
+/remote relay local:relay
+/remote control
+/remote control
+/remote sessions
+/remote stop
+/remote sessions
+/remote stop
