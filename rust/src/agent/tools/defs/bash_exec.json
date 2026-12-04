@@ -1,0 +1,20 @@
+{
+  "name": "bash_exec",
+  "description": "Execute a shell command via `bash -c` and capture stdout, stderr, and exit code. Runs in the current working directory with the caller's environment. ALWAYS requires permission (interactive confirm or persisted allowlist); a hardcoded denylist hard-fails destructive patterns (rm -rf /, sudo rm -rf, dd to disk devices, mkfs, fork bomb, redirect to /dev/sd*/nvme*, chmod -R 777 /) regardless of overrides. A configurable timeout (default 120s, max 3600s) kills the process if exceeded. stdout and stderr are each truncated to 32KB. Returns a structured block: header line with exit code / timed_out flag / duration, followed by --- stdout --- and --- stderr --- sections.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "command": {
+        "type": "string",
+        "description": "Shell command line. Passed to `bash -c` verbatim, so pipes, redirects, env-var expansions and multi-line scripts (with literal newlines) are supported."
+      },
+      "timeout_seconds": {
+        "type": "integer",
+        "description": "Maximum seconds the command is allowed to run before SIGTERM (then SIGKILL after a grace period). Defaults to 120. Must be in [1, 3600].",
+        "minimum": 1,
+        "maximum": 3600
+      }
+    },
+    "required": ["command"]
+  }
+}

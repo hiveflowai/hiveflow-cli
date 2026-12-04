@@ -1,0 +1,3 @@
+#!/bin/sh
+# Las pruebas nunca abren el navegador real.
+exit 0

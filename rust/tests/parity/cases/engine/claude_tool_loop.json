@@ -1,0 +1,4 @@
+[
+ {"content":[{"type":"text","text":"Voy a leer."},{"type":"tool_use","id":"toolu_1","name":"read_file","input":{"path":"a.txt"}},{"type":"tool_use","id":"toolu_2","name":"ghost","input":{}}],"stop_reason":"tool_use","usage":{"input_tokens":20,"output_tokens":5}},
+ {"content":[{"type":"text","text":"Listo: no pude leerlo."}],"stop_reason":"end_turn","usage":{"input_tokens":30,"output_tokens":7}}
+]

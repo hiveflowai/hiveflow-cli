@@ -1,0 +1,3 @@
+#!/bin/sh
+# python3 falso (/install): solo muestra con qué argumentos lo llamó el CLI
+echo "[fake python3] $*"

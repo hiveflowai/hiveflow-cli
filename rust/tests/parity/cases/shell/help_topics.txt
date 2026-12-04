@@ -1,0 +1,7 @@
+/help tickets
+/help agent
+/help remote
+/help loop
+/help memory
+/help mail
+/help nope

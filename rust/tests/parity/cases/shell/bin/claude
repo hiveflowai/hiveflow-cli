@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "fake-claude: $*" | cut -c1-200
+echo "HF_SEND: /no/such.png"
+exit 0

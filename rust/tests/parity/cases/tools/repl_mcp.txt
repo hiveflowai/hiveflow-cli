@@ -1,0 +1,12 @@
+/mcp
+/mcp list
+/mcp add demo /bin/echo hello
+/mcp add demo /bin/echo again
+/mcp add demo --force /bin/echo again
+/mcp add bad/name x
+/mcp list
+/mcp test ghost
+/mcp remove demo
+/mcp remove demo
+/mcp list
+/exit

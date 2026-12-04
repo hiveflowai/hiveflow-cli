@@ -1,0 +1,9 @@
+{
+  "id": "20260101120000-abcd1234",
+  "provider": "claude",
+  "model": "",
+  "label": "fixture",
+  "created_at": "2026-01-01T12:00:00Z",
+  "updated_at": "2026-01-01T12:00:00Z",
+  "turn_count": 1
+}

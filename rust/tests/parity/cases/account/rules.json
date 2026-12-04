@@ -1,0 +1,1110 @@
+[
+ {
+  "method": "GET",
+  "path": "^/api/agents$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": [
+    {
+     "_id": "aaaaaaaaaaaaaaaaaa0b1c2d",
+     "name": "Abeja",
+     "presence": {
+      "state": "working"
+     },
+     "computer": {
+      "status": "connected",
+      "host": "mac-mini"
+     }
+    },
+    {
+     "_id": "bbbbbbbbbbbbbbbbbb0b1c2e",
+     "name": "Dormida"
+    }
+   ]
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/identity$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "memory": {
+     "kind": "memory",
+     "scope": "shared",
+     "entries": [
+      {
+       "id": "000000000000000001f00001",
+       "shortId": "f00001",
+       "text": "Prefers Spanish\nand short answers",
+       "source": "user",
+       "agentId": null,
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-01T10:00:00.000Z"
+      },
+      {
+       "id": "000000000000000002f00002",
+       "shortId": "f00002",
+       "text": "Lives in CDMX",
+       "source": "agent",
+       "agentId": "aaaaaaaaaaaaaaaaaa0b1c2d",
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-02T09:00:00.000Z"
+      }
+     ],
+     "chars": 46,
+     "maxChars": 16000,
+     "maxEntries": 200
+    },
+    "soul": {
+     "kind": "soul",
+     "scope": "shared",
+     "entries": [
+      {
+       "id": "000000000000000003f00003",
+       "shortId": "f00003",
+       "text": "Warm and brief",
+       "source": "user",
+       "agentId": null,
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+     ],
+     "chars": 14,
+     "maxChars": 16000,
+     "maxEntries": 200
+    }
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/identity$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "modes": {
+     "soul": "shared",
+     "memory": "own"
+    },
+    "memory": {
+     "kind": "memory",
+     "scope": "agent",
+     "entries": [
+      {
+       "id": "000000000000000004f00004",
+       "shortId": "f00004",
+       "text": "Owns a bakery",
+       "source": "user",
+       "agentId": null,
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+     ],
+     "chars": 13,
+     "maxChars": 16000,
+     "maxEntries": 200
+    },
+    "soul": {
+     "kind": "soul",
+     "scope": "shared",
+     "entries": [
+      {
+       "id": "000000000000000003f00003",
+       "shortId": "f00003",
+       "text": "Warm and brief",
+       "source": "user",
+       "agentId": null,
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+     ],
+     "chars": 14,
+     "maxChars": 16000,
+     "maxEntries": 200
+    }
+   }
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/identity$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "modes": {
+     "soul": "own",
+     "memory": "shared"
+    },
+    "memory": {
+     "kind": "memory",
+     "scope": "agent",
+     "entries": [
+      {
+       "id": "000000000000000004f00004",
+       "shortId": "f00004",
+       "text": "Owns a bakery",
+       "source": "user",
+       "agentId": null,
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+     ],
+     "chars": 13,
+     "maxChars": 16000,
+     "maxEntries": 200
+    },
+    "soul": {
+     "kind": "soul",
+     "scope": "shared",
+     "entries": [
+      {
+       "id": "000000000000000003f00003",
+       "shortId": "f00003",
+       "text": "Warm and brief",
+       "source": "user",
+       "agentId": null,
+       "createdAt": "2026-12-01T10:00:00.000Z",
+       "updatedAt": "2026-12-01T10:00:00.000Z"
+      }
+     ],
+     "chars": 14,
+     "maxChars": 16000,
+     "maxEntries": 200
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/identity/memory/entries",
+  "status": 201,
+  "body": {
+   "success": true,
+   "data": {
+    "kind": "memory",
+    "scope": "shared",
+    "entries": [
+     {
+      "id": "000000000000000001f00001",
+      "shortId": "f00001",
+      "text": "Prefers Spanish\nand short answers",
+      "source": "user",
+      "agentId": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+     },
+     {
+      "id": "000000000000000002f00002",
+      "shortId": "f00002",
+      "text": "Lives in CDMX",
+      "source": "agent",
+      "agentId": "aaaaaaaaaaaaaaaaaa0b1c2d",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z"
+     },
+     {
+      "id": "00000000000000000bf0000b",
+      "shortId": "f0000b",
+      "text": "Likes green tea",
+      "source": "user",
+      "agentId": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+     }
+    ],
+    "chars": 61,
+    "maxChars": 16000,
+    "maxEntries": 200
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/identity/soul/entries",
+  "status": 400,
+  "body": {
+   "success": false,
+   "message": "This agent uses the shared soul. Turn on its own soul first."
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/identity/memory/entries/zzzzzz",
+  "status": 404,
+  "body": {
+   "success": false,
+   "message": "Note not found"
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/identity/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "kind": "memory",
+    "scope": "shared",
+    "entries": [
+     {
+      "id": "000000000000000001f00001",
+      "shortId": "f00001",
+      "text": "Prefers Spanish\nand short answers",
+      "source": "user",
+      "agentId": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+     },
+     {
+      "id": "000000000000000002f00002",
+      "shortId": "f00002",
+      "text": "Lives in CDMX",
+      "source": "agent",
+      "agentId": "aaaaaaaaaaaaaaaaaa0b1c2d",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z"
+     }
+    ],
+    "chars": 46,
+    "maxChars": 16000,
+    "maxEntries": 200
+   }
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/agents/identity/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "kind": "memory",
+    "scope": "shared",
+    "entries": [
+     {
+      "id": "000000000000000001f00001",
+      "shortId": "f00001",
+      "text": "Prefers Spanish\nand short answers",
+      "source": "user",
+      "agentId": null,
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-01T10:00:00.000Z"
+     },
+     {
+      "id": "000000000000000002f00002",
+      "shortId": "f00002",
+      "text": "Lives in CDMX",
+      "source": "agent",
+      "agentId": "aaaaaaaaaaaaaaaaaa0b1c2d",
+      "createdAt": "2026-12-01T10:00:00.000Z",
+      "updatedAt": "2026-12-02T09:00:00.000Z"
+     }
+    ],
+    "chars": 46,
+    "maxChars": 16000,
+    "maxEntries": 200
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/conversation$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "sessionId": "sess1",
+    "messages": [
+     {
+      "role": "user",
+      "content": "Hola"
+     },
+     {
+      "role": "assistant",
+      "content": "Here is the report\n\nsee https://hf.ai/r/1",
+      "files": [
+       {
+        "name": "report.pdf",
+        "mimeType": "application/pdf",
+        "size": 1200,
+        "url": "https://files.example.com/report.pdf"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/feed\\?",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "posts": [
+     {
+      "id": "p00010000000000000000001",
+      "kind": "digest",
+      "title": "Daily summary",
+      "body": "Two things pending\nCall Ana",
+      "links": [
+       {
+        "label": "Board",
+        "url": "https://hf.ai/b/1"
+       }
+      ],
+      "pinned": false,
+      "read": false,
+      "createdAt": "2026-12-03T08:00:00.000Z"
+     },
+     {
+      "id": "p00020000000000000000002",
+      "kind": "alert",
+      "title": "Stock low",
+      "body": "Only 2 left",
+      "links": [],
+      "pinned": true,
+      "read": true,
+      "createdAt": "2026-12-01T08:00:00.000Z"
+     },
+     {
+      "id": "p00030000000000000000003",
+      "kind": "weird",
+      "title": "Tab\there",
+      "body": "",
+      "links": [
+       {
+        "url": "https://x.io"
+       }
+      ],
+      "pinned": false,
+      "read": true,
+      "createdAt": "2026-11-01T08:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/feed/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "id": "p00010000000000000000001",
+    "kind": "digest",
+    "title": "Daily summary",
+    "body": "Two things pending\nCall Ana",
+    "links": [
+     {
+      "label": "Board",
+      "url": "https://hf.ai/b/1"
+     }
+    ],
+    "pinned": false,
+    "read": false,
+    "createdAt": "2026-12-03T08:00:00.000Z"
+   }
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/feed/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "deleted": true
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/ideas\\?status=dismissed",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "ideas": [
+     {
+      "id": "i00030000000000000111111",
+      "title": "Old idea",
+      "body": "",
+      "icon": null,
+      "status": "dismissed",
+      "decidedAt": "2026-12-02T08:00:00.000Z",
+      "createdAt": "2026-12-01T08:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/ideas\\?status=new",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "ideas": [
+     {
+      "id": "i00010000000000000abc123",
+      "title": "Send the weekly report",
+      "body": "Every Friday",
+      "icon": "mail",
+      "status": "new",
+      "createdAt": "2026-12-03T08:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/ideas\\?",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "ideas": [
+     {
+      "id": "i00010000000000000abc123",
+      "title": "Send the weekly report",
+      "body": "Every Friday",
+      "icon": "mail",
+      "status": "new",
+      "createdAt": "2026-12-03T08:00:00.000Z"
+     },
+     {
+      "id": "i00030000000000000111111",
+      "title": "Old idea",
+      "body": "",
+      "icon": null,
+      "status": "dismissed",
+      "decidedAt": "2026-12-02T08:00:00.000Z",
+      "createdAt": "2026-12-01T08:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/ideas/generate",
+  "status": 202,
+  "body": {
+   "success": true,
+   "data": {
+    "sessionId": "s"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/ideas/.*/accept",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "idea": {
+     "id": "i00010000000000000abc123",
+     "title": "Send the weekly report",
+     "body": "Every Friday",
+     "icon": "mail",
+     "status": "new",
+     "createdAt": "2026-12-03T08:00:00.000Z"
+    },
+    "sessionId": "s"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/ideas/.*/dismiss",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "id": "i00010000000000000abc123",
+    "title": "Send the weekly report",
+    "body": "Every Friday",
+    "icon": "mail",
+    "status": "new",
+    "createdAt": "2026-12-03T08:00:00.000Z"
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/goals\\?status=done",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "goals": [
+     {
+      "id": "g00020000000000000d00002",
+      "shortId": "d00002",
+      "title": "Run 5k",
+      "detail": "",
+      "category": "health",
+      "status": "done",
+      "source": "user",
+      "completedAt": "2026-12-02T00:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/goals\\?",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "goals": [
+     {
+      "id": "g00010000000000000d00001",
+      "shortId": "d00001",
+      "title": "Launch the store",
+      "detail": "Waiting on photos",
+      "category": "work",
+      "status": "tracking",
+      "source": "agent",
+      "dueAt": "2026-12-20T00:00:00.000Z"
+     },
+     {
+      "id": "g00020000000000000d00002",
+      "shortId": "d00002",
+      "title": "Run 5k",
+      "detail": "",
+      "category": "health",
+      "status": "done",
+      "source": "user",
+      "completedAt": "2026-12-02T00:00:00.000Z"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/goals$",
+  "status": 201,
+  "body": {
+   "success": true,
+   "data": {
+    "goal": {
+     "id": "g00030000000000000d00003",
+     "shortId": "d00003",
+     "title": "Learn French"
+    },
+    "duplicate": false,
+    "sessionId": "s2"
+   }
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/goals/zzzzzz",
+  "status": 404,
+  "body": {
+   "success": false,
+   "message": "Goal not found"
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/goals/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "id": "g00010000000000000d00001",
+    "shortId": "d00001",
+    "title": "Launch the store",
+    "detail": "Waiting on photos",
+    "category": "work",
+    "status": "tracking",
+    "source": "agent",
+    "dueAt": "2026-12-20T00:00:00.000Z"
+   }
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/goals/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "deleted": true
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/spaces$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "feedUnread": 1,
+    "ideasNew": 1,
+    "goalsTracking": 1,
+    "proactive": {
+     "enabled": true,
+     "hour": 8,
+     "timezone": "America/Mexico_City",
+     "lastRunAt": "2026-12-03T14:00:00.000Z",
+     "nextRunAt": "2026-12-04T14:00:00.000Z",
+     "billing": "included"
+    },
+    "mail": {
+     "unread": 2
+    }
+   }
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/proactive$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "enabled": false,
+    "hour": 7,
+    "timezone": "America/Mexico_City",
+    "lastRunAt": "2026-12-03T14:00:00.000Z",
+    "nextRunAt": "2026-12-04T14:00:00.000Z",
+    "billing": "included"
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "address": "abeja@in.hiveflow.ai",
+    "handle": "abeja",
+    "domain": "in.hiveflow.ai",
+    "enabled": true,
+    "wakeOn": "trusted",
+    "suggestedHandle": "abeja",
+    "usage": {
+     "usedBytes": 5767168,
+     "quotaBytes": 2147483648
+    },
+    "unread": 1,
+    "trustedSenders": [
+     {
+      "email": "jo@example.com",
+      "verifiedAt": "2026-12-01T00:00:00.000Z",
+      "source": "account"
+     },
+     {
+      "email": "pa@example.com",
+      "verifiedAt": "2026-12-02T00:00:00.000Z",
+      "source": "verified"
+     }
+    ],
+    "pendingSenders": [
+     {
+      "email": "qa@example.com",
+      "expiresAt": "2026-12-03T11:00:00.000Z"
+     }
+    ],
+    "sending": {
+     "configured": true,
+     "perDay": 50,
+     "sentToday": 3
+    }
+   }
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail$",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "address": "abeja@in.hiveflow.ai",
+    "handle": "abeja",
+    "domain": "in.hiveflow.ai",
+    "enabled": true,
+    "wakeOn": "trusted",
+    "suggestedHandle": "abeja",
+    "usage": {
+     "usedBytes": 5767168,
+     "quotaBytes": 2147483648
+    },
+    "unread": 1,
+    "trustedSenders": [
+     {
+      "email": "jo@example.com",
+      "verifiedAt": "2026-12-01T00:00:00.000Z",
+      "source": "account"
+     },
+     {
+      "email": "pa@example.com",
+      "verifiedAt": "2026-12-02T00:00:00.000Z",
+      "source": "verified"
+     }
+    ],
+    "pendingSenders": [
+     {
+      "email": "qa@example.com",
+      "expiresAt": "2026-12-03T11:00:00.000Z"
+     }
+    ],
+    "sending": {
+     "configured": true,
+     "perDay": 50,
+     "sentToday": 3
+    }
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/messages\\?folder=inbox",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "messages": [
+     {
+      "id": "000000000000000000a00001",
+      "shortId": "a00001",
+      "direction": "in",
+      "from": {
+       "name": "Ana",
+       "address": "ana@example.com"
+      },
+      "to": [
+       {
+        "name": "Abeja",
+        "address": "abeja@in.hiveflow.ai"
+       }
+      ],
+      "cc": [
+       {
+        "name": "",
+        "address": "bo@example.com"
+       }
+      ],
+      "subject": "Invoice for November",
+      "snippet": "Invoice for November snippet",
+      "read": false,
+      "trusted": true,
+      "attachmentCount": 1,
+      "receivedAt": "2026-12-03T10:01:00.000Z"
+     },
+     {
+      "id": "000000000000000000a00002",
+      "shortId": "a00002",
+      "direction": "in",
+      "from": {
+       "name": "",
+       "address": "spam@x.io"
+      },
+      "to": [
+       {
+        "name": "Abeja",
+        "address": "abeja@in.hiveflow.ai"
+       }
+      ],
+      "cc": [],
+      "subject": "You won",
+      "snippet": "You won snippet",
+      "read": true,
+      "trusted": false,
+      "attachmentCount": 0,
+      "receivedAt": "2026-12-03T10:02:00.000Z"
+     }
+    ],
+    "nextBefore": "cur1"
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/messages\\?folder=sent",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "messages": [
+     {
+      "id": "000000000000000000b00001",
+      "shortId": "b00001",
+      "direction": "out",
+      "from": {
+       "name": "Abeja",
+       "address": "abeja@in.hiveflow.ai"
+      },
+      "to": [
+       {
+        "name": "Ana",
+        "address": "ana@example.com"
+       }
+      ],
+      "cc": [],
+      "subject": "Re: hello",
+      "snippet": "Re: hello snippet",
+      "read": true,
+      "trusted": true,
+      "attachmentCount": 0,
+      "receivedAt": "2026-12-03T10:07:00.000Z"
+     }
+    ],
+    "nextBefore": null
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/messages/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "id": "000000000000000000a00001",
+    "shortId": "a00001",
+    "direction": "in",
+    "from": {
+     "name": "Ana",
+     "address": "ana@example.com"
+    },
+    "to": [
+     {
+      "name": "Abeja",
+      "address": "abeja@in.hiveflow.ai"
+     }
+    ],
+    "cc": [
+     {
+      "name": "",
+      "address": "bo@example.com"
+     }
+    ],
+    "subject": "Invoice for November",
+    "snippet": "Invoice for November snippet",
+    "read": false,
+    "trusted": true,
+    "attachmentCount": 1,
+    "receivedAt": "2026-12-03T10:01:00.000Z",
+    "text": "Hi,\nattached is the invoice.\nhttps://ana.example.com",
+    "html": "<p>Hi</p>",
+    "attachments": [
+     {
+      "index": 0,
+      "filename": "invoice.pdf",
+      "contentType": "application/pdf",
+      "size": 20480,
+      "url": "https://s3.example.com/inv?sig=1"
+     }
+    ],
+    "sentBy": null
+   }
+  }
+ },
+ {
+  "method": "PATCH",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/messages/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "id": "000000000000000000a00001",
+    "shortId": "a00001",
+    "direction": "in",
+    "from": {
+     "name": "Ana",
+     "address": "ana@example.com"
+    },
+    "to": [
+     {
+      "name": "Abeja",
+      "address": "abeja@in.hiveflow.ai"
+     }
+    ],
+    "cc": [
+     {
+      "name": "",
+      "address": "bo@example.com"
+     }
+    ],
+    "subject": "Invoice for November",
+    "snippet": "Invoice for November snippet",
+    "read": false,
+    "trusted": true,
+    "attachmentCount": 1,
+    "receivedAt": "2026-12-03T10:01:00.000Z"
+   }
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/messages/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "freedBytes": 2048
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/send",
+  "status": 201,
+  "body": {
+   "success": true,
+   "data": {
+    "id": "000000000000000000b00003",
+    "shortId": "b00003",
+    "direction": "out",
+    "from": {
+     "name": "Abeja",
+     "address": "abeja@in.hiveflow.ai"
+    },
+    "to": [
+     {
+      "name": "",
+      "address": "a@b.co"
+     },
+     {
+      "name": "",
+      "address": "c@d.co"
+     }
+    ],
+    "cc": [
+     {
+      "name": "",
+      "address": "e@f.co"
+     }
+    ],
+    "subject": "Hello",
+    "snippet": "Hello snippet",
+    "read": true,
+    "trusted": true,
+    "attachmentCount": 0,
+    "receivedAt": "2026-12-03T10:09:00.000Z"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/trusted-senders/verify",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "address": "abeja@in.hiveflow.ai",
+    "handle": "abeja",
+    "domain": "in.hiveflow.ai",
+    "enabled": true,
+    "wakeOn": "trusted",
+    "suggestedHandle": "abeja",
+    "usage": {
+     "usedBytes": 5767168,
+     "quotaBytes": 2147483648
+    },
+    "unread": 1,
+    "trustedSenders": [
+     {
+      "email": "jo@example.com",
+      "verifiedAt": "2026-12-01T00:00:00.000Z",
+      "source": "account"
+     },
+     {
+      "email": "pa@example.com",
+      "verifiedAt": "2026-12-02T00:00:00.000Z",
+      "source": "verified"
+     }
+    ],
+    "pendingSenders": [
+     {
+      "email": "qa@example.com",
+      "expiresAt": "2026-12-03T11:00:00.000Z"
+     }
+    ],
+    "sending": {
+     "configured": true,
+     "perDay": 50,
+     "sentToday": 3
+    }
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/trusted-senders",
+  "status": 202,
+  "body": {
+   "success": true,
+   "data": {
+    "email": "x",
+    "expiresAt": "2026-12-03T11:00:00.000Z"
+   }
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/agents/aaaaaaaaaaaaaaaaaa0b1c2d/mail/trusted-senders/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "address": "abeja@in.hiveflow.ai",
+    "handle": "abeja",
+    "domain": "in.hiveflow.ai",
+    "enabled": true,
+    "wakeOn": "trusted",
+    "suggestedHandle": "abeja",
+    "usage": {
+     "usedBytes": 5767168,
+     "quotaBytes": 2147483648
+    },
+    "unread": 1,
+    "trustedSenders": [
+     {
+      "email": "jo@example.com",
+      "verifiedAt": "2026-12-01T00:00:00.000Z",
+      "source": "account"
+     },
+     {
+      "email": "pa@example.com",
+      "verifiedAt": "2026-12-02T00:00:00.000Z",
+      "source": "verified"
+     }
+    ],
+    "pendingSenders": [
+     {
+      "email": "qa@example.com",
+      "expiresAt": "2026-12-03T11:00:00.000Z"
+     }
+    ],
+    "sending": {
+     "configured": true,
+     "perDay": 50,
+     "sentToday": 3
+    }
+   }
+  }
+ }
+]

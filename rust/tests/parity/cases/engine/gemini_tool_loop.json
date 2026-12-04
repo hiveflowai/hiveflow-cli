@@ -1,0 +1,4 @@
+[
+ {"candidates":[{"content":{"role":"model","parts":[{"text":"pensando"},{"functionCall":{"name":"ghost","args":{"x":1}}},{"functionCall":{"name":"read_file"}}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":4,"candidatesTokenCount":2}},
+ {"candidates":[{"content":{"role":"model","parts":[{"text":"fin"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":6,"candidatesTokenCount":1}}
+]

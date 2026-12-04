@@ -1,0 +1,3 @@
+[{"method":"POST","path":"^/api/cli/llm/v1/messages$","body":{"content":[{"type":"text","text":"respuesta del proxy"}]}},
+ {"method":"POST","path":"^/v1/chat/completions$","body":{"choices":[{"message":{"content":"respuesta de ollama"}}]}},
+ {"method":"GET","path":"^/api/tags$","body":{"models":[{"name":"qwen3:8b","model":"qwen3:8b"}]}}]
