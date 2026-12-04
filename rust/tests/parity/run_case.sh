@@ -28,8 +28,8 @@ PY
   touch "$d/requests.jsonl"
   local stdin="${STDIN_FILE:-/dev/null}"
   ( cd "$d/home" && HOME="$d/home" HF_CONFIG_DIR="$d/cfg" HIVEFLOW_CONFIG_DIR="$d/cfg" HF_CONFIG_FILE="$d/cfg/config.json" \
-      HIVEFLOW_API_URL="${PARITY_API_URL-http://127.0.0.1:$port}" HIVEFLOW_NO_UPDATE=1 HF_LINKS=0 NO_COLOR=1 \
-      PATH="${FAKE_BIN:+$FAKE_BIN:}$PATH" env ${PARITY_ENV:-} \
+      HIVEFLOW_API_URL="${PARITY_API_URL-http://127.0.0.1:$port}" HIVEFLOW_NO_UPDATE=1 HIVEFLOW_NO_AUTO_UPDATE=1 HIVEFLOW_NO_UPDATE_CHECK=1 HF_LINKS=0 NO_COLOR=1 \
+      PATH="${FAKE_BIN:+$FAKE_BIN:}$here/nobrowser:$PATH" env ${PARITY_ENV:-} \
       "$@" <"$stdin" >"$d/stdout.raw" 2>"$d/stderr.raw" ); echo $? > "$d/rc"
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   strip <"$d/stdout.raw" | sed "s/127.0.0.1:$port/127.0.0.1:PORT/g; s#$d#<DIR>#g" >"$d/stdout"
