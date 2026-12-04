@@ -16,18 +16,14 @@ pub fn not_implemented(what: &str) -> i32 {
     2
 }
 
-/// Raíz de recursos (skills builtin, docs): HIVEFLOW_ROOT, o la carpeta con `lib/`
-/// junto al ejecutable o un nivel arriba (layout del repo: rust/target/release/hiveflow).
+/// Raíz de recursos (skills builtin, módulos bash del puente swarm): HIVEFLOW_ROOT,
+/// la carpeta con `lib/` junto al ejecutable o hasta 5 niveles arriba (layout del repo:
+/// rust/target/release/hiveflow) o, en el binario standalone, los recursos embebidos
+/// extraídos a `~/.config/hiveflow/runtime/` (ver core::resources).
 pub fn resource_root() -> std::path::PathBuf {
     if let Ok(r) = std::env::var("HIVEFLOW_ROOT") { if !r.is_empty() { return r.into(); } }
-    let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
-    if let Some(mut d) = exe.and_then(|p| p.parent().map(|p| p.to_path_buf())) {
-        for _ in 0..5 {
-            if d.join("lib/skills").is_dir() { return d; }
-            if !d.pop() { break; }
-        }
-    }
-    std::path::PathBuf::from(".")
+    if let Some(d) = core::resources::disk_root() { return d; }
+    core::resources::embedded_root().unwrap_or_else(|| std::path::PathBuf::from("."))
 }
 
 /// Directorio actual como lo da `pwd` en bash (ruta lógica: respeta symlinks
@@ -119,6 +115,7 @@ fn main() {
     std::env::set_var("HIVEFLOW_ROOT", resource_root());
     config::init();
     i18n::init();
+    core::update::startup_cleanup();
 
     let first = argv.first().map(String::as_str).unwrap_or("");
     match first {

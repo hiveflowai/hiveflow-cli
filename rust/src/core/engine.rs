@@ -128,6 +128,12 @@ pub fn dispatch(args: &[String]) -> i32 {
     let bash = find_bash();
     let bash4 = bash.as_ref().filter(|b| b.1 >= 4);
     let Some((bash_path, _, _)) = bash4 else {
+        if bash.is_none() {
+            // Binario standalone sin bash (p. ej. Windows): el motor es bash, lo decimos claro.
+            ui::err(&t("The swarm engine (swarm/ralph/prd/dashboard) runs on bash 4+ and no bash was found. Install bash (macOS: brew install bash; Windows: Git Bash or WSL) or point HIVEFLOW_BASH to it.",
+                       "El motor swarm (swarm/ralph/prd/dashboard) corre sobre bash 4+ y no se encontró bash. Instala bash (macOS: brew install bash; Windows: Git Bash o WSL) o apunta HIVEFLOW_BASH a él."));
+            return 1;
+        }
         let v = bash.map(|b| b.2).filter(|v| !v.is_empty()).unwrap_or_else(|| "3.x".into());
         ui::err(&if is_es() { format!("El motor swarm necesita bash 4+ (tienes {v}). En macOS: brew install bash") } else { format!("The swarm engine needs bash 4+ (you have {v}). On macOS: brew install bash") });
         return 1;
