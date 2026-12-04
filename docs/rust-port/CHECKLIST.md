@@ -204,15 +204,16 @@ en macOS el binario nativo arm64 (6.3 MB). Mismas 6 suites de paridad en cada no
 | Mac mini | macOS arm64 | 1.7.1 | 182/182 | 306/306 |
 | rb000 | Debian 13, glibc 2.41 | 1.7 | 182/182 | 306/306 |
 | rb001–rb003 | Debian 13, glibc 2.41 | 1.7 | — (mismo binario) | 306/306 |
-| AGX | Ubuntu 22.04, glibc 2.35 | **1.6** | — | 300/306 |
-| Nano | Ubuntu 22.04, glibc 2.35 | **1.6** | — | 300/306 |
+| AGX | Ubuntu 22.04, glibc 2.35 | 1.6 → 1.7.1 en `/tmp/hf-jq` | — | 300/306 con jq 1.6 · **306/306 con jq 1.7.1** |
+| Nano | Ubuntu 22.04, glibc 2.35 | 1.6 → 1.7.1 en `/tmp/hf-jq` | — | 300/306 con jq 1.6 · **306/306 con jq 1.7.1** |
 
 En AGX y Nano los 6 casos que difieren (`engine_interactive_claude/gemini`,
 `shell-remote-control-regfail`, `shell-repl-freetext`, `shell-repl-rc-local`,
 `shell-repl-slash_more`) fallan **del lado de bash**: el CLI de bash usa funciones de
 jq 1.7 (`jq: invalid JSON text passed to --argjson`) y con jq 1.6 no crea la sesión,
 deja el hilo vacío o registra sin body. El binario de Rust no usa jq y se comporta
-igual que en las Raspberry. Para paridad limpia ahí hace falta jq ≥ 1.7.
+igual que en las Raspberry. Con jq 1.7.1 (binario oficial en `/tmp/hf-jq`, sin tocar
+el del sistema) los 306 casos pasan también en AGX y Nano.
 
 Bugs encontrados al probar en Linux y ya corregidos: escritura no atómica de los
 archivos de estado de Remote Control (la sesión salía `?:?`) y `/remote stop` sin
