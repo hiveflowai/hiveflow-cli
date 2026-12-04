@@ -244,6 +244,23 @@ hiveflow tickets watch
 
 `--yes` auto-approves mutating tools (equivalent to `/mode auto`). Without it, in `safe`, every `bash_exec`/`write_file` asks for confirmation or consults the `/permissions` allowlist.
 
+## Rust port (experimental, not distributed yet)
+
+The repo also contains a port of this CLI to a single Rust binary, `hiveflow`, in [`rust/`](rust/). It aims at the same commands, flags, output, `~/.config/hiveflow/config.json` and backend requests as the bash CLI.
+
+- **Which one do you run?** The bash CLI (`hiveflow.sh` + `lib/`) is still the one that `install.sh` and the npm package `@hiveflow/cli` install. Nothing in those changed; the Rust binary is not installed by them.
+- **Not distributed yet:** there are no prebuilt binaries, no `install.sh` path, no per-platform npm packages, no auto-update and no Windows build. To try it you have to build it from source (needs a Rust toolchain):
+
+```bash
+cd rust
+cargo build --release
+./target/release/hiveflow --version
+cargo test        # unit + parity integration tests
+```
+
+- **Parity status**, as recorded in [`docs/rust-port/CHECKLIST.md`](docs/rust-port/CHECKLIST.md) (as of 2026-12-03): no row is left pending; the endpoint map in [`docs/rust-port/ENDPOINTS.md`](docs/rust-port/ENDPOINTS.md) has 123 rows: 107 `[x]` verified, 2 `[~]` ported without an automatic test, 14 `[-]` intentional differences.
+- Strategy and per-module details: [`docs/rust-port/README.md`](docs/rust-port/README.md) (in Spanish).
+
 ## Tests
 
 ```bash
