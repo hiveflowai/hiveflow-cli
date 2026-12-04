@@ -33,6 +33,7 @@ git clone -q "$R/origin.git" "$R/demo" 2>/dev/null
   git checkout -q -b develop
   printf 'console.log(1)\n// FIXME: arreglar el parseo\n' > app.js
   printf '{"name":"demo","scripts":{"test":"exit 0"}}\n' > package.json
+  printf 'test("parse", () => {})\n' > app.test.js   # hay suite: /tickets fix exige test de repro
   git add -A && git commit -q -m "init" && git push -q origin develop
   printf 'console.log(2)\n// FIXME: arreglar el parseo\n' > app.js
   git commit -q -am "fix: parseo" && git push -q origin develop
@@ -56,8 +57,8 @@ WBOARD="{\"success\":true,\"data\":{\"_id\":\"b1\",\"name\":\"Content\",\"data\"
    {\"id\":\"c2\",\"title\":\"Otra\",\"column\":\"To Do\",\"autoAttempts\":2,\"priority\":\"low\"}]}}}"
 
 rule() { printf '{"method":"%s","path":"%s","body":%s}' "$1" "$2" "$3"; }
-rules() { local f="$W/rules/$1.json"; shift; local IFS=,; printf '[%s]\n' "$*" > "$f"; echo "$f"; }
-cfg() { local f="$W/cfg/$1.json"; printf '%s\n' "$2" > "$f"; echo "$f"; }
+rules() { local f="$W/rules/$1.json"; shift; local IFS=,; printf '[%s]\n' "$*" > "$f"; jq -e . "$f" >/dev/null 2>&1 || echo "  ✗ JSON inválido: $f" >&2; echo "$f"; }
+cfg() { local f="$W/cfg/$1.json"; printf '%s\n' "$2" > "$f"; jq -e . "$f" >/dev/null 2>&1 || echo "  ✗ JSON inválido: $f" >&2; echo "$f"; }
 
 pass=0; fail=0; failed=()
 # pcase <nombre> <rules|-> <cfg|-> [extra-files…] -- <args…>
@@ -68,7 +69,7 @@ pcase() {
   shift
   if [ -n "$filter" ] && [[ "$name" != *"$filter"* ]]; then return 0; fi
   "$parity/run_case.sh" "$name" "$rl" "$cf" -- "$@" >/dev/null 2>&1
-  if python3 "$fx/normalize.py" "$PARITY_OUT/$name" ${extras[@]+"${extras[@]}"}; then
+  if [ ! -e "$PARITY_OUT/$name/mock_failed" ] && python3 "$fx/normalize.py" "$PARITY_OUT/$name" ${extras[@]+"${extras[@]}"}; then
     pass=$((pass + 1)); echo "  ✓ $name"
   else
     fail=$((fail + 1)); failed+=("$name"); echo "  ✗ $name"
@@ -81,13 +82,14 @@ RB="$(rules board "$(rule GET '^/api/app-instances/k1$' "$BOARD")" "$(rule GET '
 echo "== tickets"
 pcase tickets_list_unconfigured - - -- tickets list
 pcase tickets_list "$RB" "$(cfg k "{$KCFG}")" -- tickets list
-pcase tickets_list_es "$RB" "$(cfg kes "{\"lang\":\"es\",$KCFG}")" -- tickets list
+KCFG_ES="{\"lang\":\"es\",$KCFG}"
+pcase tickets_list_es "$RB" "$(cfg kes "$KCFG_ES")" -- tickets list
 pcase tickets_list_down "$(rules down "$(rule GET '^/api/app-instances/k1$' '"<html>"')")" "$(cfg k2 "{$KCFG}")" -- tickets list
 pcase tickets_unknown_sub - - -- tickets nope
 pcase tickets_fix_usage - "$(cfg k3 "{$KCFG}")" -- tickets fix
 pcase tickets_fix_notfound "$RB" "$(cfg k4 "{$KCFG}")" -- tickets fix HF-404
 pcase tickets_fix_dry "$RB" "$(cfg k5 "{$KCFG}")" -- tickets fix HF-1 --dry-run
-pcase tickets_fix_dry_es "$RB" "$(cfg k6 "{\"lang\":\"es\",$KCFG}")" -- tickets fix x3 --dry-run
+pcase tickets_fix_dry_es "$RB" "$(cfg k6 "$KCFG_ES")" -- tickets fix x3 --dry-run
 export HF_WATCH_DRY=1
 pcase tickets_watch_dry "$RB" "$(cfg k7 "{$KCFG}")" -- tickets watch
 unset HF_WATCH_DRY
@@ -97,6 +99,22 @@ mkdir -p "$W/fake/sync"; printf 'fix/HF-9\n' > "$W/fake/sync/open_bot.txt"
 export GH_CASE=sync
 pcase tickets_sync "$RB" "$(cfg k9 "{$KCFG}")" home/gh.log -- tickets sync
 unset GH_CASE
+# /tickets fix completo (sin --dry-run): claude falso analiza y "edita" NOTES.md en el
+# worktree, npm test falso en verde, git fetch/push contra el origin local, y el gh
+# falso responde pr list --head (vacío) → pr create → pr view --json url → pr edit
+# --add-label needs-test (no hay test de repro) → pr checks (pass) → pr merge (clase
+# docs con automerge activo y 5 merges previos de docs en las métricas).
+mkdir -p "$W/fake/fix"; printf 'https://github.com/t/demo/pull/7\n' > "$W/fake/fix/url.txt"; printf 'pass\n' > "$W/fake/fix/checks.txt"
+for i in 1 2 3 4 5; do echo "{\"ts\":\"2026-01-01T00:00:00+00:00\",\"event\":\"pr_merged\",\"ticket\":\"D-$i\",\"change_class\":\"docs\"}"; done > "$W/fix_metrics.jsonl"
+FIX_CFG="{\"tickets\":{\"kanban_id\":\"k1\",\"chat_id\":\"ch1\",\"repos\":{\"demo\":\"$R/demo\"},\"automerge\":{\"docs\":true}}}"
+export GH_CASE=fix CLAUDE_TOUCH=NOTES.md HF_METRICS_FILE="$W/fix_metrics.jsonl"
+export CLAUDE_REPLY='{"action":"fix","repos":["demo"],"plan":"Documentar el parseo","resumen":"doc"}'
+pcase tickets_fix_full "$RB" "$(cfg kfix "$FIX_CFG")" home/gh.log -- tickets fix HF-1
+# sin gate de test de repro: aviso directo al chat (hf_fix) + mover la card con .prUrls.
+# Ojo: "false" en texto; el booleano false no apaga nada (hf_config_get = `jq -r '… // empty'`).
+FIX_CFG2="{\"tickets\":{\"kanban_id\":\"k1\",\"chat_id\":\"ch1\",\"require_test\":\"false\",\"repos\":{\"demo\":\"$R/demo\"}}}"
+pcase tickets_fix_full_notest "$RB" "$(cfg kfix2 "$FIX_CFG2")" home/gh.log -- tickets fix HF-1
+unset GH_CASE CLAUDE_TOUCH HF_METRICS_FILE CLAUDE_REPLY
 pcase tickets_cron_status - - home/crontab -- tickets cron
 pcase tickets_cron_on - - home/crontab -- tickets cron on
 printf '0 1 * * * echo keep\n*/5 * * * * x # hiveflow-tickets-watch\n' > "$W/seed_tickets"
@@ -139,9 +157,13 @@ WCLASSIC='"clasico":{"board_id":"b1","chat_id":"","every":10,"playbook":"Calific
 WCLAUDE='"editor":{"board_id":"b1","chat_id":"ch1","every":5,"playbook":"Edita el reel","engine":"claude","download_attachments":true,"timeout":60}'
 WC="$(cfg w "{\"tickets\":{\"chat_id\":\"\"},\"workers\":{$WCLASSIC,$WCLAUDE}}")"
 WCES="$(cfg wes "{\"lang\":\"es\",\"workers\":{$WCLASSIC,$WCLAUDE}}")"
+# bash 3.2 (macOS) expande llaves dentro de "$(… "{a,b}" …)": los JSON con comas
+# literales van en variables antes de pasarlos a rule/cfg.
+REFRESH_BODY="{\"success\":true,\"data\":{\"url\":\"$F/ok/refirmado.bin\"},\"url\":\"$F/ok/refirmado.bin\"}"
+INIT_BODY="{\"success\":true,\"data\":{\"uploadId\":\"U1\",\"key\":\"u/kanban/1-x.mp4\",\"partSize\":10,\"parts\":[{\"partNumber\":2,\"url\":\"$F/s3/p2\"},{\"partNumber\":1,\"url\":\"$F/s3/p1\"},{\"partNumber\":3,\"url\":\"$F/s3/p3\"}]}}"
 RW="$(rules wb "$(rule GET '^/api/app-instances/b1$' "$WBOARD")" \
-  "$(rule POST '^/api/files/refresh-url$' "{\"success\":true,\"data\":{\"url\":\"$F/ok/refirmado.bin\"},\"url\":\"$F/ok/refirmado.bin\"}")" \
-  "$(rule POST '^/api/files/multipart/init$' "{\"success\":true,\"data\":{\"uploadId\":\"U1\",\"key\":\"u/kanban/1-x.mp4\",\"partSize\":10,\"parts\":[{\"partNumber\":2,\"url\":\"$F/s3/p2\"},{\"partNumber\":1,\"url\":\"$F/s3/p1\"},{\"partNumber\":3,\"url\":\"$F/s3/p3\"}]}}")" \
+  "$(rule POST '^/api/files/refresh-url$' "$REFRESH_BODY")" \
+  "$(rule POST '^/api/files/multipart/init$' "$INIT_BODY")" \
   "$(rule POST '^/api/files/multipart/complete$' '{"success":true,"data":{"id":"f-1","name":"edit.mp4","key":"u/kanban/1-x.mp4","url":"https://s3/get/1-x.mp4?sig=1","mimeType":"video/mp4","size":25}}')" \
   "$(rule GET '^/api/flows/by-app-instance/b1$' '{"success":true,"data":[{"_id":"f1","name":"Worker · Content","executionState":"active"},{"_id":"f2","name":"Otro","executionState":"paused"}]}')" \
   "$(rule PATCH '^/api/flows/f1/execution-state$' '{"success":true,"data":{"_id":"f1","executionState":"paused"}}')" \
@@ -183,6 +205,18 @@ pcase worker_run_paused "$(rules pau "$(rule GET '^/api/app-instances/b1$' '{"su
 pcase worker_run_flood "$(rules wfl "$(rule GET '^/api/app-instances/b1$' "$FLOOD")")" "$WC" -- worker run clasico
 pcase worker_run_claude "$RW" "$WC" home/claude.args home/.hiveflow/cards/c1/raw/crudo.mp4 home/.hiveflow/cards/c1/raw/viejo.mov -- worker run editor
 pcase worker_run_claude_es "$RW" "$WCES" home/claude.args -- worker run editor
+# subida multipart con un PUT presignado que falla (500) → POST /files/multipart/abort
+INIT_FAIL_BODY="$(printf '%s' "$INIT_BODY" | sed 's#/s3/p#/s3/x#g')"
+RWA="$(rules wabort "$(rule GET '^/api/app-instances/b1$' "$WBOARD")" "$(rule POST '^/api/files/refresh-url$' "$REFRESH_BODY")" \
+  "$(rule POST '^/api/files/multipart/init$' "$INIT_FAIL_BODY")" "$(rule POST '^/api/files/multipart/abort$' '{"success":true}')")"
+pcase worker_run_claude_abort "$RWA" "$WC" home/claude.args -- worker run editor
+# /worker add: asistente por stdin (sin TTY hf_pick toma la primera opción); playbook
+# vacío → la IA lo redacta (generate-worker-playbook); latido inmediato
+printf 'nuevo\n\nCalifica leads entrantes\n\nn\n%s\n7\n\nn\n' "$R" > "$W/worker_add_in"
+RADD="$(rules wadd "$(rule GET '^/api/app-instances\\?appType=kanban$' '{"success":true,"data":[{"_id":"b1","name":"Content"},{"_id":"b2","name":"Otro"}]}')" \
+  "$(rule GET '^/api/app-instances/b1$' "$WBOARD")" \
+  "$(rule POST '^/api/app-instances/b1/generate-worker-playbook$' '{"success":true,"data":{"playbook":"Revisa la web del lead\nRedacta el email"}}')")"
+STDIN_FILE="$W/worker_add_in" pcase worker_add "$RADD" - cfg/config.json -- worker add
 
 echo "== intake"
 printf '{"title":"TypeError: x is undefined","message":"at parse()","level":"fatal","culprit":"src/parse.js","project":"demo"}\n' > "$W/alert.json"
@@ -191,7 +225,7 @@ printf 'no json' > "$W/alert_bad.json"
 pcase intake_help - - -- intake
 pcase intake_help_es - "$(cfg ies '{"lang":"es"}')" -- intake help
 pcase intake_alert "$RB" "$(cfg i1 "{$KCFG}")" -- intake alert "$W/alert.json"
-pcase intake_alert_es "$RB" "$(cfg i2 "{\"lang\":\"es\",$KCFG}")" -- intake alert "$W/alert2.json"
+pcase intake_alert_es "$RB" "$(cfg i2 "$KCFG_ES")" -- intake alert "$W/alert2.json"
 STDIN_FILE="$W/alert2.json" pcase intake_alert_stdin "$RB" "$(cfg i3 "{$KCFG}")" -- intake alert -
 pcase intake_alert_bad "$RB" "$(cfg i4 "{$KCFG}")" -- intake alert "$W/alert_bad.json"
 pcase intake_alert_missing "$RB" "$(cfg i5 "{$KCFG}")" -- intake alert "$W/nope.json"
@@ -225,8 +259,10 @@ pcase deploy_help - - -- deploy help
 pcase deploy_none - - -- deploy
 printf 'api=http://x/health\nsin-igual\nweb=http://y\n\n' > "$W/deploy_in"
 STDIN_FILE="$W/deploy_in" pcase deploy_setup - - cfg/config.json -- deploy setup
-pcase deploy_check - "$(cfg d1 "{\"deploy\":{\"targets\":[{\"name\":\"api\",\"url\":\"$F/health\"},{\"name\":\"web\",\"url\":\"$F/redirect\"},{\"name\":\"down\",\"url\":\"$F/down\"},{\"name\":\"gone\",\"url\":\"http://127.0.0.1:9/x\"}]}}")" home/metrics.jsonl -- deploy check
-pcase deploy_watch - "$(cfg d2 "{\"lang\":\"es\",\"deploy\":{\"targets\":[{\"name\":\"down\",\"url\":\"$F/down\"}]}}")" home/metrics.jsonl -- deploy watch
+D1_CFG="{\"deploy\":{\"targets\":[{\"name\":\"api\",\"url\":\"$F/health\"},{\"name\":\"web\",\"url\":\"$F/redirect\"},{\"name\":\"down\",\"url\":\"$F/down\"},{\"name\":\"gone\",\"url\":\"http://127.0.0.1:9/x\"}]}}"
+pcase deploy_check - "$(cfg d1 "$D1_CFG")" home/metrics.jsonl -- deploy check
+D2_CFG="{\"lang\":\"es\",\"deploy\":{\"targets\":[{\"name\":\"down\",\"url\":\"$F/down\"}]}}"
+pcase deploy_watch - "$(cfg d2 "$D2_CFG")" home/metrics.jsonl -- deploy watch
 unset HF_METRICS_FILE
 
 echo "== review"

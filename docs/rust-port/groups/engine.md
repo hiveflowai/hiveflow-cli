@@ -15,8 +15,8 @@ Cómo verificar:
 
 ```bash
 . ~/.cargo/env && cd rust && cargo build && cargo test          # 28 unitarias + 6 de caja negra
-bash rust/tests/parity/cases/engine.sh                          # 19 casos de paridad bash ↔ Rust
-ENGINE_PARITY_WITH_TOOLS=1 bash rust/tests/parity/cases/engine.sh  # + --plan (cuando el grupo tools esté integrado)
+bash rust/tests/parity/cases/engine.sh                          # 21 casos de paridad bash ↔ Rust
+ENGINE_PARITY_WITH_TOOLS=1 bash rust/tests/parity/cases/engine.sh  # 22: + --plan (tools ya integrado)
 ```
 
 Estado: `[x]` verificado (prueba unitaria, de caja negra o paridad) · `[~]` portado sin prueba automática (dice por qué) · `[ ]` pendiente · `[-]` diferencia intencional (dice cuál y por qué).
@@ -83,19 +83,19 @@ Estado: `[x]` verificado (prueba unitaria, de caja negra o paridad) · `[~]` por
 
 | Bash | Rust | Estado |
 |---|---|---|
-| `_dynamic_fetch_anthropic_models` | `fetch_anthropic_models` | [x] `anthropic` (mismo curl falso vía `CODER_DYNAMIC_MODELS_CURL_BIN`) |
-| `_dynamic_fetch_openai_models` | `fetch_openai_models` | [x] `openai` |
-| `_dynamic_fetch_gemini_models` | `fetch_gemini_models` | [x] `gemini` |
+| `_dynamic_fetch_anthropic_models` | `fetch_anthropic_models` | [x] `anthropic` (mismo curl falso vía `CODER_DYNAMIC_MODELS_CURL_BIN`), `real_http_requests_match_bash` (HTTP real, misma petición que bash) |
+| `_dynamic_fetch_openai_models` | `fetch_openai_models` | [x] `openai`, `real_http_requests_match_bash` |
+| `_dynamic_fetch_gemini_models` | `fetch_gemini_models` | [x] `gemini`, `real_http_requests_match_bash` |
 
 ### lib/core/agent.sh → `core::agent`
 
 | Bash | Rust | Estado |
 |---|---|---|
 | defaults al cargar (`CODER_SUBAGENT_BIN`, `TOOL_LOOP_MAX_ITERATIONS`, `CODER_CLAUDE_MAX_TOKENS`) | `ensure_defaults()` | [x] paridad (`max_tokens: 16384`, cap 25); [-] `CODER_SUBAGENT_BIN` |
-| `hf_docs_sync [--force]` | `docs_sync(force)` | [~] necesita el backend real `/llms.txt`; `auth::api_url()` se cachea por proceso y no se puede redirigir en unitarias |
+| `hf_docs_sync [--force]` | `docs_sync(force)` | [x] paridad shell-repl-docs (`/docs` y `/docs force` → GET `/llms.txt` del backend falso) |
 | `hf_skills_prompt_block` | `skills_prompt_block()` | [x] paridad `engine_project_context*` |
 | `hf_agent_project_context` | `project_context()` | [x] `project_context_shim`, paridad `engine_project_context*` (system prompt idéntico) |
-| `hf_agent_env` | `agent_env()` (+ `exported_env()` = `HF_AGENT_ENV_EXPORTED`) | [x] `agent_env_providers`, paridad `engine_hiveflow_*`, `agent_ollama_and_hiveflow_proxy` |
+| `hf_agent_env` | `agent_env()` (+ `exported_env()` = `HF_AGENT_ENV_EXPORTED`) | [x] `agent_env_providers`, paridad `engine_hiveflow_*`, `engine_ollama_*`, `agent_ollama_and_hiveflow_proxy` |
 | `hf_agent_apply_mode` | `apply_mode()` | [x] `apply_mode_cases` |
 | `HF_REPL_SESSION` / `hf_repl_session_ensure` | `repl_session()` / `set_repl_session()` / `repl_session_ensure(label)` | [x] `turn_exchange_plan` |
 | `hf_agent_turn` | `agent_turn(sid, prompt)` / `agent_turn_to(sid, prompt, out)` | [x] `turn_exchange_plan` |
@@ -111,8 +111,8 @@ Estado: `[x]` verificado (prueba unitaria, de caja negra o paridad) · `[~]` por
 | Bash | Rust | Estado |
 |---|---|---|
 | `hf_llm_provider` | `provider()` | [~] lectura directa de `.llm.provider` |
-| `hf_llm_setup` (/llm) | `setup()` | [~] interactivo (prompts a stderr solo con TTY, como `read -p`) |
-| `hf_ask` (/ask) | `ask(q)` | [x] `ask_providers` (claude, chatgpt, gemini, sin configurar, desconocido); [~] ramas hiveflow/ollama (mismo código de petición) |
+| `hf_llm_setup` (/llm) | `setup()` | [x] paridad shell-repl-llm-ollama (stdin; GET `<url>/api/tags`). [~] key secreta con TTY (`read -s`) |
+| `hf_ask` (/ask) | `ask(q)` | [x] `ask_providers` (claude, chatgpt, gemini, sin configurar, desconocido); paridad shell-repl-ask-hiveflow, shell-repl-ask-ollama |
 
 ## Diferencias intencionales `[-]`
 

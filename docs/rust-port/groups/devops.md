@@ -20,7 +20,7 @@ También se imitan algunas rarezas de bash:
 
 | Capa | Dónde | Resultado |
 |---|---|---|
-| Paridad bash ↔ Rust | `rust/tests/parity/cases/devops.sh` (93 casos) | 93 ok |
+| Paridad bash ↔ Rust | `rust/tests/parity/cases/devops.sh` (97 casos) | 97 ok |
 | Pruebas del binario | `rust/tests/devops_workers.rs` (5), `rust/tests/devops_core.rs` (5) | 10 ok |
 | Unitarias | `#[cfg(test)]` en tools, router, tickets, metrics, workers, intake, loops | ok (`cargo test`) |
 | Línea base bash | `tests/test_workers_attachments.sh` 48/48, `test_api_large_body.sh` 1/1, `test_literal_replace.sh` 20/20 | ok |
@@ -57,21 +57,21 @@ Todos se verificaron leyendo `hiveflow-backend/src/routes`, sin cambiar nada all
 
 | Método y ruta | Bash → Rust | Body | Campos usados | Ruta:línea | Caso de paridad |
 |---|---|---|---|---|---|
-| GET `/api/app-instances?appType=kanban\|chat` | `hf_tickets_setup`, `hf_worker_add` → `tickets::tickets_setup`, `workers::worker_add` | — | `[]` o `.instances`/`.data`: `_id`, `id`, `name` | R/appInstancesRoutes.js:22 → C/appInstancesController.js:29 | [~] interactivo |
+| GET `/api/app-instances?appType=kanban\|chat` | `hf_tickets_setup`, `hf_worker_add` → `tickets::tickets_setup`, `workers::worker_add` | — | `[]` o `.instances`/`.data`: `_id`, `id`, `name` | R/appInstancesRoutes.js:22 → C/appInstancesController.js:29 | worker_add; shell-repl-tickets-setup (`shell.sh`) |
 | GET `/api/app-instances/:id` | `hf_tickets_list`, `_hf_tickets_watch_inner`, `hf_fix`, `_hf_conversation_context`, `hf_ticket_move`, `_hf_card_update`, `hf_intake_push`, `_hf_worker_run_inner`, `hf_worker_flow create` → idem | — | `.data.cards` (array u objeto por columna), `.data.columns`, `.data.workerHeartbeats`, `.name`, `.success`, `.error` | R/appInstancesRoutes.js:31 → getById :150 | tickets_list, tickets_watch_*, tickets_fix_*, worker_run_*, intake_alert*, worker_flow_create |
 | PATCH `/api/app-instances/:id/data` op `set` | `hf_ticket_move`, `hf_intake_push`, latido de workers → `tickets::ticket_move_on`, `intake::intake_push`, `workers::send_heartbeat` | `{op:"set",payload:{fields:{cards,columns}}}` y `{fields:{workerHeartbeats}}` | — | R/appInstancesRoutes.js:40 → patchData :307 (`buildDataUpdate` :494, `set` :600) | intake_alert, worker_run_claude, worker_run_empty |
 | PATCH `/api/app-instances/:id/data` op `updateCard` | `_hf_card_update` → `workers::card_update` | `{op:"updateCard",payload:{cardId,updates:{files,comments},existingCards,source:"worker"}}` | — | patchData :307 (`updateCard` :510) | worker_run_claude, devops_workers |
-| POST `/api/app-instances/:id/conversations/:conv/messages` | `_hf_notify_ticket`, aviso de `hf_fix` → `tickets::notify_on` | `{text}` | — | R/appInstancesRoutes.js:55 → addConversationMessage :941 | worker_run_claude (chat ch1), deploy_watch |
-| POST `/api/app-instances/:id/generate-worker-playbook` | `hf_worker_add` → `workers::worker_add` | `{goal,executor:"cli"}` | `.playbook`, que viene en el nivel superior | R/appInstancesRoutes.js:48 → generateWorkerPlaybook :1287 | [~] interactivo. Nota: la ruta no pasa por `checkResourceAccess` |
+| POST `/api/app-instances/:id/conversations/:conv/messages` | `_hf_notify_ticket`, aviso de `hf_fix` → `tickets::notify_on` | `{text}` | — | R/appInstancesRoutes.js:55 → addConversationMessage :941 | tickets_watch_dry, tickets_fix_full, tickets_fix_full_notest, stats_reconcile, deploy_watch |
+| POST `/api/app-instances/:id/generate-worker-playbook` | `hf_worker_add` → `workers::worker_add` | `{goal,executor:"cli"}` | `.playbook`, que viene en el nivel superior | R/appInstancesRoutes.js:48 → generateWorkerPlaybook :1287 | worker_add. Nota: la ruta no pasa por `checkResourceAccess` |
 | POST `/api/files/refresh-url` | `_hf_files_refresh_url` → `workers::files_refresh_url` | `{key}` | `.url` / `.signedUrl` / `.data.url` | R/fileUploadRoutes.js:420 | worker_run_claude, devops_workers |
 | POST `/api/files/multipart/init` | `hf_files_upload_multipart` → `workers::upload_multipart` | `{fileName,mimeType,size,folder}` | `uploadId`, `key`, `partSize`, `parts[{partNumber,url}]` | R/fileUploadRoutes.js:262 | worker_run_claude, devops_workers |
 | POST `/api/files/multipart/complete` | idem | `{key,uploadId,parts[{PartNumber,ETag}]}` | `id`, `name`, `key`, `url`, `mimeType`, `size` | R/fileUploadRoutes.js:325 | worker_run_claude, devops_workers |
-| POST `/api/files/multipart/abort` | `_hf_files_multipart_abort` → `workers::multipart_abort` | `{key,uploadId}` | — | R/fileUploadRoutes.js:389 | devops_workers::upload_failure_aborts_and_comments |
+| POST `/api/files/multipart/abort` | `_hf_files_multipart_abort` → `workers::multipart_abort` | `{key,uploadId}` | — | R/fileUploadRoutes.js:389 | worker_run_claude_abort, devops_workers::upload_failure_aborts_and_comments |
 | GET `/api/flows/by-app-instance/:id` | `hf_worker_flows` → `workers::worker_flows` | — | `_id`, `name`, `executionState` | R/flows.js:61 → C/flow/flowCrudController.js:1607 | worker_flows, worker_flows_all |
 | PATCH `/api/flows/:id/execution-state` | `hf_worker_flow pause\|resume` → `workers::worker_flow` | `{executionState}` | `.executionState`, `.success`, `.message` | R/flows.js:79 → :1199 | worker_flow_pause, worker_flow_pause_bad |
 | DELETE `/api/flows/:id` | `hf_worker_flow rm` | — | `.success`, `.message` | R/flows.js:64 → :907 | worker_flow_rm |
 | POST `/api/flows` | `hf_worker_flow create` | `{name,nodes[3],edges[2]}` | `._id` (dentro de `data`) | R/flows.js:28 → saveFlow :60 | worker_flow_create |
-| GET `/api/cli/prompts` | `hf_prompts_sync` → `prompts::prompts_sync` | — | `.prompts`, sin envoltura | R/cliPromptsRoutes.js:14 | [~] necesita token; los casos corren sin token y no lo piden, igual que bash |
+| GET `/api/cli/prompts` | `hf_prompts_sync` → `prompts::prompts_sync` | — | `.prompts`, sin envoltura | R/cliPromptsRoutes.js:14 | `prompts::tests::sync_request_matches_bash` (Rust y bash contra el mismo servidor local). Los casos de paridad corren sin token y no lo piden, igual que bash |
 
 ## Checklist de funciones
 
@@ -84,7 +84,7 @@ Leyenda: `[x]` probada; `[~]` sin prueba automática, con el motivo; `[ ]` pendi
 | hf_tool_bin / hf_tool_desc / hf_tool_install_cmd / hf_tool_template / hf_tool_flags | `tools::tool_bin` / `tool_desc` / `tool_install_cmd` / `tool_template` / `tool_flags` | [x] unitaria |
 | hf_tool_installed | `tools::tool_installed` | [x] indirecta (worker_run_claude) |
 | hf_tools_list | `tools::tools_list` | [~] depende de qué CLIs hay instalados en la máquina; lo invoca el grupo shell (`/tools`) |
-| hf_tool_install | `tools::tool_install` | [~] instalaría paquetes reales con npm o brew |
+| hf_tool_install | `tools::tool_install` | [x] shell-repl-install (`shell.sh`; npm/python3 falsos: gemini, codex, aider). [~] `claude` usa `curl https://claude.ai/install.sh \| sh`: prueba manual |
 | hf_tools_health | `tools::tools_health` | [~] ejecuta los CLIs reales |
 | hf_tool_cmd | `tools::tool_cmd` | [x] unitaria: el prompt llega intacto a los 4 motores a través de bash. [-] `native` no tiene plantilla, igual que en bash; Rust lo corre con `run_tool` como proceso hijo (ver diferencias) |
 | (timeout de bash) | `tools::run_with_timeout` | [-] timeout nativo: rc 124 al vencer y 127 si no arranca. Bash usa `timeout(1)`, que no existe en macOS: allí sus llamadas al agente fallan |
@@ -99,7 +99,7 @@ Leyenda: `[x]` probada; `[~]` sin prueba automática, con el motivo; `[ ]` pendi
 ### prompts.sh → prompts.rs
 | Bash | Rust | Estado |
 |---|---|---|
-| hf_prompts_sync | `prompts::prompts_sync` | [~] necesita token real. [-] escribe a un temporal y luego renombra con modo 600; en segundo plano corre como hilo, no como subshell |
+| hf_prompts_sync | `prompts::prompts_sync` | [x] `prompts::tests::sync_request_matches_bash`. [-] escribe a un temporal y luego renombra con modo 600; en segundo plano corre como hilo, no como subshell |
 | hf_prompt | `prompts::prompt` / `render` | [x] indirecta: el fallback local se usa en todos los casos de worker, review y loop |
 
 ### tickets.sh → tickets.rs
@@ -109,20 +109,20 @@ Leyenda: `[x]` probada; `[~]` sin prueba automática, con el motivo; `[ ]` pendi
 | hf_watch_cap / hf_flood_threshold / hf_agent_timeout / hf_max_files | `tickets::watch_cap` / `flood_threshold` / `agent_timeout` / `max_files` | [x] tickets_watch_flood |
 | hf_api | `core::api` (no es de este grupo) | — |
 | hf_repos_catalog / _hf_repo_path / _hf_repo_base | `tickets::repos_catalog` / `repo_path` / `repo_base` | [x] tickets_fix_dry, intake_debt. [-] el glob del catálogo se ordena por bytes |
-| _hf_wt_create / _hf_wt_prepare_env / _hf_wt_destroy / _hf_sync_branch | `tickets::wt_create` / `wt_prepare_env` / `wt_destroy` / `sync_branch` | [~] solo los usa `hf_fix` completo, que necesita un agente real |
-| _hf_has_test_change / _hf_diff_guard | `tickets::has_test_change` / `diff_guard` | [~] igual que arriba |
+| _hf_wt_create / _hf_wt_prepare_env / _hf_wt_destroy / _hf_sync_branch | `tickets::wt_create` / `wt_prepare_env` / `wt_destroy` / `sync_branch` | [x] tickets_fix_full, tickets_fix_full_notest (worktree real sobre el origin local), tickets_sync |
+| _hf_has_test_change / _hf_diff_guard | `tickets::has_test_change` / `diff_guard` | [x] tickets_fix_full (sin test → `needs-test`), tickets_fix_full_notest. Ramas de bloqueo (sensibles, diff enorme, vacío) [~] |
 | hf_tickets_sync | `tickets::tickets_sync` / `sync` | [x] tickets_sync |
-| hf_tickets_setup | `tickets::tickets_setup` | [~] interactivo, con `ui::pick` en TTY |
+| hf_tickets_setup | `tickets::tickets_setup` | [x] shell-repl-tickets-setup (`shell.sh`, por stdin). [-] con la respuesta real `{success,data:[…]}` bash no lista los tableros (jq falla en `.instances` sobre un array); Rust sí |
 | _hf_cards_flat / _hf_colmap | `tickets::cards_flat` / `colmap` / `map_col` | [x] unitaria; tickets_list |
 | hf_tickets_list | `tickets::tickets_list` / `list` | [x] tickets_list, tickets_list_es, tickets_list_down |
 | _hf_find_card | `tickets::find_card` | [x] unitaria; tickets_fix_notfound |
 | _hf_conversation_context | `tickets::conversation_context` | [x] tickets_fix_dry |
 | hf_tickets_watch / _hf_tickets_watch_inner | `tickets::tickets_watch` / `watch` / `watch_inner` | [x] tickets_watch_dry, tickets_watch_flood, tickets_watch_unconfigured |
 | hf_tickets_gc | `tickets::tickets_gc` | [~] borra worktrees; solo se llama al final de un watch real |
-| _hf_notify_ticket | `tickets::notify_ticket` / `notify_on` | [x] worker_run_claude, deploy_watch |
+| _hf_notify_ticket | `tickets::notify_ticket` / `notify_on` | [x] tickets_watch_dry, tickets_fix_full, stats_reconcile, deploy_watch |
 | hf_tickets_cron | `tickets::tickets_cron` / `cron` | [x] tickets_cron_*, devops_core::tickets_cron_keeps_foreign_lines |
 | hf_ticket_move | `tickets::ticket_move` / `ticket_move_on` | [x] worker_run_claude, intake_alert |
-| hf_fix | `tickets::fix` | [x] dry-run, usage y notfound. [~] el pipeline completo (triage → loop → PR → automerge) necesita un agente real y GitHub |
+| hf_fix | `tickets::fix` | [x] dry-run, usage y notfound; pipeline completo con claude/gh falsos: tickets_fix_full (triage → loop → PR → needs-test → CI → automerge), tickets_fix_full_notest (aviso + mover con `prUrls`). [~] triage needs_info/duplicate/too_large/not_a_bug y CI rojo/pendiente |
 
 ### workers.sh → workers.rs
 | Bash | Rust | Estado |
@@ -133,10 +133,10 @@ Leyenda: `[x]` probada; `[~]` sin prueba automática, con el motivo; `[ ]` pendi
 | _hf_worker_card_dir / _hf_file_size / _hf_mb / _hf_mime_of | `workers::card_dir` / `mb` / `mime_of` | [x] unitaria; worker_run_claude |
 | _hf_http_download / _hf_files_refresh_url / _hf_worker_download_files | `workers::http_download` / `files_refresh_url` / `download_files` | [x] worker_run_claude; devops_workers::full_pass_with_attachments. [-] usa reqwest y no curl: conexión con tope de 30 s, sin tope total y 2 reintentos en errores transitorios, como `curl --retry 2` |
 | _hf_parse_attach | `workers::parse_attach` | [x] unitaria |
-| hf_files_upload_multipart / _hf_files_multipart_abort | `workers::upload_multipart` / `multipart_abort` | [x] devops_workers (partes, ETags en orden, abort) |
+| hf_files_upload_multipart / _hf_files_multipart_abort | `workers::upload_multipart` / `multipart_abort` | [x] devops_workers (partes, ETags en orden, abort); worker_run_claude, worker_run_claude_abort |
 | _hf_card_update / _hf_comment_extra | `workers::card_update` / `comment_obj` / `push_comment` | [x] worker_run_claude |
 | _hf_worker_attach_outputs | `workers::attach_outputs` | [x] worker_run_claude: sube lo de out/, ignora lo que está fuera y avisa de archivos inexistentes |
-| hf_worker_add | `workers::worker_add` | [~] interactivo, con `ui::pick` en TTY |
+| hf_worker_add | `workers::worker_add` | [x] worker_add (por stdin; sin TTY `hf_pick` toma la primera opción). [~] el selector con flechas en TTY |
 | hf_worker_list / hf_worker_show / hf_worker_set / hf_worker_rm | idem | [x] worker_list*, worker_show_*, worker_set_*, worker_rm* |
 | _hf_card_comments_ctx | `workers::card_comments_ctx` | [x] unitaria; worker_run_claude (va dentro del prompt) |
 | _hf_worker_agent_card | `workers::agent_card` | [x] motor claude: worker_run_claude. [-] el motor nativo corre como proceso hijo `hiveflow agent --yes`; no tiene caso de paridad porque el agente nativo es de otro grupo |
@@ -154,7 +154,7 @@ Leyenda: `[x]` probada; `[~]` sin prueba automática, con el motivo; `[ ]` pendi
 | hf_metrics_report | `metrics::metrics_report` / `report` | [x] stats_report, stats_report_es, stats_report_none, stats_no_metrics |
 | _hf_outcome_seen / hf_metrics_reconcile | `metrics::outcome_seen` / `metrics_reconcile` / `reconcile` | [x] stats_reconcile |
 | hf_best_tool_for_repo / hf_adaptive_report | `metrics::best_tool_for_repo` / `adaptive_report` | [x] stats_report (adaptive va al final del reporte) |
-| _hf_change_class / _hf_class_acceptance / hf_automerge_eligible / hf_ci_gate | `metrics::change_class` / `class_acceptance` / `automerge_eligible` / `ci_gate` | [~] solo los usa el pipeline completo de `hf_fix` |
+| _hf_change_class / _hf_class_acceptance / hf_automerge_eligible / hf_ci_gate | `metrics::change_class` / `class_acceptance` / `automerge_eligible` / `ci_gate` | [x] tickets_fix_full (clase docs, aceptación 100 %, `pr checks` → pass, `pr merge`), tickets_fix_full_notest (automerge desactivado). [~] CI rojo, pendiente y sin checks (sondeo de 30 s) |
 
 ### intake.sh → intake.rs
 | Bash | Rust | Estado |
@@ -169,7 +169,7 @@ Leyenda: `[x]` probada; `[~]` sin prueba automática, con el motivo; `[ ]` pendi
 | hf_loop_max_iter / hf_loop_max_secs / hf_trace_dir / hf_trace | idem | [x] loop_help_es (max_iter); hf_trace [~], ver la fila de hf_loop_implement |
 | hf_loop_trace_show / hf_loop_cmd | `loops::trace_show` / `cmd` | [x] loop_trace*, loop_stats*, loop_help* |
 | _hf_test_cmd / _hf_failing_signature | `loops::test_cmd` / `failing_signature` | [x] unitaria |
-| _hf_run_tests / _hf_test_weakening / hf_loop_implement / hf_loop_refine_plan | idem | [~] necesitan un agente real que edite código; se ejercitan dentro de `hf_fix` |
+| _hf_run_tests / _hf_test_weakening / hf_loop_implement / hf_loop_refine_plan | idem | [x] tickets_fix_full (camino feliz: 1 iteración en verde, plan sin puntuación). [~] reintentos, no-progreso, debilitar tests y tope de tiempo |
 
 ### deploy.sh → deploy.rs
 | Bash | Rust | Estado |

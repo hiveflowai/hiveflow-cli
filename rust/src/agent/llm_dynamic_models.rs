@@ -255,6 +255,52 @@ printf '%s' "$http"
         std::env::remove_var("CODER_DYNAMIC_MODELS_CURL_BIN");
     }
 
+    /// Sin curl falso: peticiones HTTP reales (reqwest) contra un servidor local vía
+    /// ANTHROPIC_MODELS_URL / OPENAI_MODELS_URL / GEMINI_MODELS_URL, y las mismas
+    /// funciones de bash contra el mismo servidor: método, ruta + query (paginación
+    /// after_id / pageToken), cabeceras de auth y resultado idénticos.
+    #[test]
+    fn real_http_requests_match_bash() {
+        use crate::agent::tools::util::testing::{bash, HttpServer};
+        let _g = test_env_lock();
+        let _td = setup();
+        std::env::remove_var("CODER_DYNAMIC_MODELS_CURL_BIN");
+        let srv = HttpServer::start(|r| {
+            let b = match r.path.as_str() {
+                "/a/models?limit=100" => r#"{"data":[{"id":"claude-a"}],"has_more":true,"last_id":"claude-a"}"#,
+                "/a/models?limit=100&after_id=claude-a" => r#"{"data":[{"id":"claude-b"}],"has_more":false}"#,
+                "/o/models" => r#"{"data":[{"id":"gpt-4o"},{"id":"whisper-1"},{"id":"o3-mini"}]}"#,
+                "/g/models?pageSize=100" => r#"{"models":[{"name":"models/g1","supportedGenerationMethods":["generateContent"]}],"nextPageToken":"t1"}"#,
+                "/g/models?pageSize=100&pageToken=t1" => r#"{"models":[{"name":"models/g2","supportedGenerationMethods":["generateContent"]}]}"#,
+                _ => "{}",
+            };
+            (200, vec![("Content-Type".into(), "application/json".into())], b.as_bytes().to_vec())
+        });
+        std::env::set_var("ANTHROPIC_MODELS_URL", format!("{}/a/models", srv.url));
+        std::env::set_var("OPENAI_MODELS_URL", format!("{}/o/models", srv.url));
+        std::env::set_var("GEMINI_MODELS_URL", format!("{}/g/models", srv.url));
+        assert_eq!(fetch_anthropic_models("sk-ant").unwrap(), vec!["claude-a", "claude-b"]);
+        assert_eq!(fetch_openai_models("sk-oai").unwrap(), vec!["gpt-4o", "o3-mini"]);
+        assert_eq!(fetch_gemini_models("g-key").unwrap(), vec!["g1", "g2"]);
+        let n = srv.requests().len();
+        assert_eq!(n, 5);
+        let (out, err, rc) = bash(r#"source "$REPO/lib/agent/llm_dynamic_models.sh"
+            _dynamic_fetch_anthropic_models sk-ant && _dynamic_fetch_openai_models sk-oai && _dynamic_fetch_gemini_models g-key"#);
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(out, "claude-a\nclaude-b\ngpt-4o\no3-mini\ng1\ng2\n");
+        let reqs = srv.requests();
+        assert_eq!(reqs.len(), 2 * n, "bash hace las mismas 5 peticiones");
+        let keys = ["x-api-key", "anthropic-version", "authorization", "x-goog-api-key"];
+        let view = |r: &crate::agent::tools::util::testing::Req| {
+            (r.method.clone(), r.path.clone(), keys.iter().map(|k| r.header(k)).collect::<Vec<_>>())
+        };
+        for i in 0..n { assert_eq!(view(&reqs[i]), view(&reqs[n + i]), "petición {i}"); }
+        assert_eq!(view(&reqs[0]).2, vec![Some("sk-ant".into()), Some("2023-06-01".into()), None, None]);
+        assert_eq!(view(&reqs[2]).2, vec![None, None, Some("Bearer sk-oai".into()), None]);
+        assert_eq!(view(&reqs[4]).2, vec![None, None, None, Some("g-key".into())]);
+        for k in ["ANTHROPIC_MODELS_URL", "OPENAI_MODELS_URL", "GEMINI_MODELS_URL"] { std::env::remove_var(k); }
+    }
+
     #[test]
     fn gemini() {
         let _g = test_env_lock();

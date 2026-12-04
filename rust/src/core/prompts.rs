@@ -68,4 +68,35 @@ mod tests {
         assert_eq!(render("Archivo: {{url}} | otra vez {{url}} | {{n}}", &[("url", url.into()), ("n", "a\\b&c".into())]),
             format!("Archivo: {url} | otra vez {url} | a\\b&c"));
     }
+
+    /// GET {api}/api/cli/prompts con Bearer: la misma petición que hf_prompts_sync
+    /// (bash corre contra el mismo servidor local) y el mismo pack cacheado.
+    #[test]
+    fn sync_request_matches_bash() {
+        use crate::agent::tools::util::testing::*;
+        let sb = Sandbox::new();
+        let pack = r#"{"prompts":{"saludo":"hola {{X}}"}}"#;
+        let srv = HttpServer::start(move |r| {
+            let b = if r.path == "/api/cli/prompts" { pack.as_bytes().to_vec() } else { b"{}".to_vec() };
+            (200, vec![("Content-Type".into(), "application/json".into())], b)
+        });
+        auth::set_api_url(&srv.url);
+        config::init();
+        auth::save_token("hf_prompts_tok");
+        assert!(prompts_sync(true));
+        assert!(prompts_sync(false), "fresco (< 1 h): no vuelve a pedir");
+        let f = format!("{}/hf/prompts.json", sb.root());
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), pack);
+        std::fs::remove_file(&f).unwrap();
+        let (_, err, rc) = bash(r#"for m in i18n ui config auth prompts; do source "$REPO/lib/core/$m.sh"; done; hf_prompts_sync --force"#);
+        assert_eq!(rc, 0, "{err}");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), pack, "bash cachea el mismo pack");
+        let reqs = srv.requests();
+        assert_eq!(reqs.len(), 2, "1 de Rust (la 2ª llamada usa la caché) + 1 de bash");
+        for r in &reqs {
+            assert_eq!((r.method.as_str(), r.path.as_str()), ("GET", "/api/cli/prompts"));
+            assert_eq!(r.header("authorization").as_deref(), Some("Bearer hf_prompts_tok"));
+            assert!(r.body.is_empty());
+        }
+    }
 }

@@ -1,0 +1,9 @@
+/llm
+5
+http://127.0.0.1:@PORT@
+qwen3:8b
+/llm
+5
+http://127.0.0.1:@PORT@/
+llama3
+/exit

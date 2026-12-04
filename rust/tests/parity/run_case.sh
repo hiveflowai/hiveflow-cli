@@ -4,6 +4,8 @@
 #
 #   tests/parity/run_case.sh <nombre> <rules.json|-> <config.json|-> -- <args del CLI…>
 #   STDIN_FILE=archivo  para alimentar stdin a ambos.
+#   @PORT@ en config.json o en STDIN_FILE se reemplaza por el puerto del backend
+#   falso de cada corrida (p. ej. URLs que el usuario teclea en un asistente).
 # Sale 0 si todo coincide; deja los artefactos en $PARITY_OUT/<nombre>/ (default /tmp/hf-parity).
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -18,15 +20,18 @@ run_one() { # impl cmd...
   if [ "$cfg" != "-" ]; then cp "$cfg" "$d/cfg/config.json"; else echo '{}' > "$d/cfg/config.json"; fi
   python3 "$here/mock_backend.py" --log "$d/requests.jsonl" ${rules:+$( [ "$rules" != "-" ] && echo --rules "$rules")} --port-file "$d/port" >/dev/null 2>&1 &
   local pid=$!; for _ in $(seq 50); do [ -s "$d/port" ] && break; sleep 0.05; done
+  [ -s "$d/port" ] || { echo "  ✗ $name: el backend falso no arrancó (¿rules.json inválido?)" >&2; echo 99 > "$out/mock_failed"; }
   local port; port="$(cat "$d/port")"
   # el config apunta al backend falso (ambas claves que usan los módulos)
   python3 - "$d/cfg/config.json" "$port" <<'PY'
 import json,sys; p,port=sys.argv[1],sys.argv[2]; c=json.load(open(p))
-u=f"http://127.0.0.1:{port}"; c.setdefault("api",{})["url"]=u; c.setdefault("tickets",{})["api_url"]=u
+u=f"http://127.0.0.1:{port}"
+c=json.loads(json.dumps(c).replace("@PORT@",port)); c.setdefault("api",{})["url"]=u; c.setdefault("tickets",{})["api_url"]=u
 json.dump(c,open(p,"w"),indent=2)
 PY
   touch "$d/requests.jsonl"
   local stdin="${STDIN_FILE:-/dev/null}"
+  if [ "$stdin" != /dev/null ] && grep -q '@PORT@' "$stdin" 2>/dev/null; then sed "s/@PORT@/$port/g" "$stdin" >"$d/stdin"; stdin="$d/stdin"; fi
   ( cd "$d/home" && HOME="$d/home" HF_CONFIG_DIR="$d/cfg" HIVEFLOW_CONFIG_DIR="$d/cfg" HF_CONFIG_FILE="$d/cfg/config.json" \
       HIVEFLOW_API_URL="${PARITY_API_URL-http://127.0.0.1:$port}" HIVEFLOW_NO_UPDATE=1 HIVEFLOW_NO_AUTO_UPDATE=1 HIVEFLOW_NO_UPDATE_CHECK=1 HF_LINKS=0 NO_COLOR=1 \
       PATH="${FAKE_BIN:+$FAKE_BIN:}$here/nobrowser:$PATH" env ${PARITY_ENV:-} \
@@ -40,6 +45,7 @@ PY
 run_one bash "$repo/hiveflow.sh" "$@"
 run_one rust "$rust_bin" "$@"
 fail=0
+[ -e "$out/mock_failed" ] && fail=1
 for f in rc stdout requests config; do
   if ! diff -u "$out/bash/$f" "$out/rust/$f" >"$out/$f.diff"; then fail=1; echo "  ✗ $name: $f difiere ($out/$f.diff)"; fi
 done

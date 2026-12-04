@@ -1,0 +1,9 @@
+/tickets setup
+http://127.0.0.1:@PORT@
+org1
+ws1
+k1
+ch1
+/nonexistent-hf-parity
+n
+/exit

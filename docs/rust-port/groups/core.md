@@ -1,7 +1,7 @@
 # Grupo núcleo — `hiveflow.sh`, `config.sh`, `i18n.sh`, `ui.sh`, `auth.sh`, `hf_api`
 
 Rust: `rust/src/main.rs`, `rust/src/core/{config,i18n,ui,auth,api}.rs`.
-Paridad: `rust/tests/parity/cases/core.sh` (18 casos, compara rc, stdout, peticiones y config resultante).
+Paridad: `rust/tests/parity/cases/core.sh` (25 casos, compara rc, stdout, peticiones y config resultante).
 
 ## hiveflow.sh (despacho)
 | Bash | Rust | Estado |
@@ -47,10 +47,10 @@ Paridad: `rust/tests/parity/cases/core.sh` (18 casos, compara rc, stdout, petici
 | `hf_api_host`, `hf_auth_token` (por entorno → clásico), `hf_auth_save_token` | `auth::{api_host,token,save_token}` | [x] core-env-show-auth |
 | `hf_env_tag` (vive en repl.sh) | `auth::env_tag` | [x] |
 | `hf_env_cmd` (sin args, prod, local, dev, host, dominio, reset) | `auth::env_cmd` | [x] 8 casos |
-| `hf_auth_fetch_identity`, `hf_auth_validate` | `auth::{fetch_identity,validate}` | [~] casos de login preparados en `core.sh.pending` (necesitan el REPL) |
-| `hf_login` (token / suscripción / inválido) | `auth::login` | [~] ídem |
-| `hf_auth_device_flow` (start, abrir navegador, poll approved/denied/expired, 404/000) | `auth::device_flow` | [~] ídem |
-| `hf_logout`, `hf_auth_ensure` | `auth::{logout,ensure}` | [~] ídem |
+| `hf_auth_fetch_identity`, `hf_auth_validate` | `auth::{fetch_identity,validate}` | [x] core-login-token-ok, core-login-token-bad, core-login-device-ok |
+| `hf_login` (token / suscripción / inválido) | `auth::login` | [x] core-login-token-ok/-bad/-empty, core-login-invalid, core-login-device-* |
+| `hf_auth_device_flow` (start, abrir navegador, poll approved/denied/expired, 404/000) | `auth::device_flow` | [x] core-login-device-ok, -denied, -404 (navegador falso). [~] `expired` y sin respuesta (000) |
+| `hf_logout`, `hf_auth_ensure` | `auth::{logout,ensure}` | [x] `hf_auth_ensure`: core-login-* (REPL sin token). [~] `hf_logout` |
 
 ## hf_api (tickets.sh)
 | base `.tickets.api_url` > `HIVEFLOW_API_URL` > localhost:3001, `/api` + path | `api::base_url`, `api::call` | [x] lo ejercitan los casos de devops/account |

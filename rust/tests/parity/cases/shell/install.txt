@@ -1,0 +1,5 @@
+/install gemini
+/install codex
+/install aider
+/install nope
+/exit

@@ -50,6 +50,16 @@ rc_case engine_no_provider_json   -                    -              -- agent -
 rc_case engine_no_provider        -                    -              -- agent "hola"
 echo '{"llm":{"provider":"hiveflow"}}' >"$tmp/nologin.json"
 rc_case engine_hiveflow_no_login  -                    "$tmp/nologin.json" -- agent "hola"
+# Proveedor ollama: hf_agent_env apunta OPENAI_CHAT_COMPLETIONS_URL a <.llm.url>/v1/chat/completions
+# (@PORT@ = puerto del backend falso, que hace de Ollama).
+cat >"$tmp/ollama.json" <<'J'
+{"llm":{"provider":"ollama","url":"http://127.0.0.1:@PORT@","model":"qwen3:8b"},"auth":{"token":"hf_parity.tok"}}
+J
+cat >"$tmp/ollama.rules" <<'J'
+[{"method":"POST","path":"^/v1/chat/completions$","body":{"choices":[{"message":{"role":"assistant","content":"hola desde ollama"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3}}}]
+J
+rc_case engine_ollama_json        "$tmp/ollama.rules"  "$tmp/ollama.json" -- agent --json "hola"
+rc_case engine_ollama_plain       "$tmp/ollama.rules"  "$tmp/ollama.json" -- agent "hola"
 # --plan registra read_file/grep_search/glob_files/web_fetch: sus definiciones las
 # porta el grupo tools; hasta integrarlo difieren (ENGINE_PARITY_WITH_TOOLS=1 lo corre).
 if [ "${ENGINE_PARITY_WITH_TOOLS:-0}" = "1" ]; then

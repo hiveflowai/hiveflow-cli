@@ -9,6 +9,10 @@ if [ -d "$outd" ]; then
   echo "HF_ATTACH: /etc/passwd"
   echo "HF_ATTACH: $outd/no-existe.mp4"
   echo "RESULT: done | reel editado"
+elif [ -n "${CLAUDE_TOUCH:-}" ] && git rev-parse --abbrev-ref HEAD 2>/dev/null | grep -q '^fix/'; then
+  # /tickets fix completo: dentro del worktree de la rama fix/* "edita" un doc
+  echo "nota del agente" >> "$CLAUDE_TOUCH"
+  echo "Hecho."
 elif [ -n "${CLAUDE_REPLY:-}" ]; then
   printf '%s\n' "$CLAUDE_REPLY"
 else
