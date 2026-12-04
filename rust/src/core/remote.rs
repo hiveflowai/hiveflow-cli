@@ -1010,7 +1010,16 @@ pub fn rc_stop(quiet: bool) -> i32 {
     if p.is_file() {
         if let Ok(pid) = read_trim(&p).trim().parse::<i32>() {
             // SAFETY: SIGTERM al daemon del espejo.
-            if pid > 0 { unsafe { libc::kill(pid, libc::SIGTERM); } }
+            if pid > 0 {
+                unsafe { libc::kill(pid, libc::SIGTERM); }
+                // Esperar a que el daemon muera (máx. 3 s): si sigue vivo, un latido
+                // en vuelo puede escribir "connected" después de la desconexión.
+                for _ in 0..60 {
+                    // SAFETY: señal 0 solo comprueba si el proceso existe.
+                    if unsafe { libc::kill(pid, 0) } != 0 { break; }
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+            }
         }
         let sid = session_file_sid();
         if !sid.is_empty() {
