@@ -1,0 +1,13 @@
+{
+  "name": "hiveflow_mode",
+  "description": "Run JavaScript in an isolated HiveFlow sandbox with no network, chaining the tools of the user's HiveFlow account through the `hiveflow` object, e.g. `const flows = await hiveflow.flows.list_flows({}); return flows.length;`. Top-level await and return work. Only the returned value and console.log output come back, so large results stay out of context. hiveflow.search('text') finds tools and hiveflow.help('ns.tool') shows a signature. The tools of the plugins connected in HiveFlow (Gmail, Google Calendar, Sheets, custom MCP servers) are there too as hiveflow.<server>.<tool>, e.g. hiveflow.search('gmail'), with the user's HiveFlow permissions: reads run, writes run if the user allowed them always or wait for the user's approval in HiveFlow (if it is still pending the call rejects with code pending_approval: tell the user to approve it in HiveFlow and run again), critical actions are asked every time and a script stops after 20 writes. Approval waits count inside timeout_seconds, so give a script that writes enough time. It cannot touch local files or the shell, and HiveFlow's own destructive tools are not available from it. Bills compute credits.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "code": { "type": "string", "description": "JavaScript to run." },
+      "intent": { "type": "string", "description": "One line saying what the script does." },
+      "timeout_seconds": { "type": "integer", "description": "Script time limit. Default 120, must be in [10, 600].", "minimum": 10, "maximum": 600 }
+    },
+    "required": ["code"]
+  }
+}

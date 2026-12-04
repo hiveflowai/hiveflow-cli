@@ -29,7 +29,7 @@ Estado: `[x]` verificado (prueba unitaria, de caja negra o paridad) · `[~]` por
 |---|---|---|
 | `register_tool` | `agent::tools::register_named` (registro del esqueleto) | [-] el registro y las definiciones son del grupo tools; aquí solo se usan |
 | `get_tool_definition` / `get_all_tool_definitions_json` / `list_registered_tools` | `tools::definition` / `tools::all_definitions` / `tools::list` | [-] ídem |
-| `dispatch_tool` | `dispatch_tool` → `Dispatch{rc, stdout, diag}` | [x] `parallel_dispatch`; [-] ver diferencias (stderr del handler) |
+| `dispatch_tool` | `dispatch_tool` → `Dispatch{rc, stdout, diag}` | [x] `parallel_dispatch`, `engine_hiveflow_plan_json` (con tools reales) |
 | `_dispatch_tools_parallel` | `dispatch_tools_parallel(jobs, max_workers)` | [x] `parallel_dispatch`, `anthropic_parallel_order` |
 | `_agentic_track_usage` | `track_usage` (+ `tokens()`) → env `CODER_TOKENS_IN/OUT` | [x] `usage_tracking`, `agent_json_envelope`, paridad `*_json` |
 | `_anthropic_get_api_key` | `anthropic_api_key` | [x] |
@@ -116,7 +116,7 @@ Estado: `[x]` verificado (prueba unitaria, de caja negra o paridad) · `[~]` por
 
 ## Diferencias intencionales `[-]`
 
-1. **Contenido de `tool_result`**: en bash el loop captura `dispatch_tool … 2>&1`, así que el stderr del handler entra en el resultado que ve el modelo. En Rust los handlers (grupo tools) devuelven `ToolOutput{stdout, rc}` y escriben su stderr directo a la terminal: el modelo ve el stdout. Los diagnósticos del propio despacho (`dispatch_tool: tool not registered: X`, `invalid JSON input`) sí se incluyen, igual que en bash (verificado por paridad).
+1. ~~Contenido de `tool_result`~~ **Resuelto en la integración**: `ToolOutput` ahora trae `stderr` y el despacho lo pasa al modelo como `diag` (stdout + stderr, igual que `dispatch_tool … 2>&1`). El hook `tool_post` sigue recibiendo solo stdout, como en bash.
 2. **`dispatch_tool` mira el registro**, no si “la función del handler existe”: tras el reset de plan mode, bash aún podría despachar una tool cargada antes; Rust responde `tool not registered`.
 3. **`CODER_SUBAGENT_BIN`** por defecto apunta al binario actual (`current_exe`) en lugar de `hiveflow.sh`: los subagentes usan el mismo motor Rust.
 4. **`TOOL_LOOP_MAX_ITERATIONS` por defecto = 25.** Es el valor efectivo en bash: `tool_calling.sh` lo fija a 25 al cargarse, antes del `:-40` de `agent.sh` (que nunca aplica). Verificado por paridad (`engine_claude_iter_cap`: 25 peticiones en ambos).

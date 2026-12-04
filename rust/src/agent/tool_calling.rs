@@ -124,7 +124,7 @@ fn dispatch_inner(name: &str, input_json: &str, with_hooks: bool) -> Dispatch {
     if with_hooks { hooks::run("tool_pre", name, input_json, None, None); }
     let out = (tool.handler)(&input);
     if with_hooks { hooks::run("tool_post", name, input_json, Some(out.rc), Some(&trim_nl(&out.stdout))); }
-    Dispatch { rc: out.rc, stdout: out.stdout, diag: String::new() }
+    Dispatch { rc: out.rc, stdout: out.stdout, diag: out.stderr }
 }
 
 /// dispatch_tool <name> <input_json>: handler con hooks tool_pre/tool_post
@@ -1183,7 +1183,7 @@ pub fn modo_agentico_interactivo() -> i32 {
 /// sin API keys reales.
 #[cfg(test)]
 pub fn test_env_lock() -> std::sync::MutexGuard<'static, ()> {
-    static L: Mutex<()> = Mutex::new(());
+    let l = &crate::agent::tools::util::testing::LOCK;
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
         let d = tempfile::tempdir().unwrap().keep();
@@ -1200,7 +1200,7 @@ pub fn test_env_lock() -> std::sync::MutexGuard<'static, ()> {
         let _ = std::fs::create_dir_all(d.join("home"));
         let _ = std::fs::create_dir_all(d.join("hfcfg"));
     });
-    L.lock().unwrap_or_else(|e| e.into_inner())
+    l.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Servidor HTTP falso para las pruebas: responde en orden una lista de cuerpos
@@ -1660,6 +1660,7 @@ mod tests {
     fn consultar() {
         let _g = test_env_lock();
         reset_env();
+        tools::clear(); // el registro es global: otras pruebas pueden dejar tools
         let mut b = vec![];
         set_llm_choice("claude");
         assert_eq!(consultar_llm_agentic("", &mut b), 2);
