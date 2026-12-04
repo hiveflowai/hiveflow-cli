@@ -1,0 +1,95 @@
+//! Registro de tools del agente (contrato de lib/agent/tool_calling.sh):
+//! cada tool tiene una definición JSON (formato canónico de Anthropic:
+//! {name, description, input_schema}) y un handler que recibe el input JSON y
+//! devuelve (stdout, rc) igual que `tool_<name>_handler` en bash. Lo que en bash
+//! va a stderr se escribe a stderr directamente desde el handler.
+//!
+//! La orquestación (hooks pre/post, paralelismo, permisos) vive en
+//! `agent::tool_calling`; este módulo solo es el registro y los handlers.
+use serde_json::Value;
+use std::sync::{Arc, RwLock};
+
+pub mod bash_exec;
+pub mod edit_file;
+pub mod glob_files;
+pub mod grep_search;
+pub mod hiveflow_mode;
+pub mod read_file;
+pub mod subagent;
+pub mod web_fetch;
+pub mod write_file;
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ToolOutput {
+    pub stdout: String,
+    pub rc: i32,
+}
+
+impl ToolOutput {
+    pub fn ok(s: impl Into<String>) -> Self { Self { stdout: s.into(), rc: 0 } }
+    pub fn fail(rc: i32, s: impl Into<String>) -> Self { Self { stdout: s.into(), rc } }
+}
+
+pub type Handler = Arc<dyn Fn(&Value) -> ToolOutput + Send + Sync>;
+
+#[derive(Clone)]
+pub struct Tool {
+    pub name: String,
+    pub definition: Value,
+    pub handler: Handler,
+}
+
+static REGISTRY: RwLock<Vec<Tool>> = RwLock::new(Vec::new());
+
+/// register_tool: sin duplicados (el segundo registro del mismo nombre se ignora).
+pub fn register(name: &str, definition: Value, handler: Handler) {
+    let mut r = REGISTRY.write().unwrap();
+    if r.iter().any(|t| t.name == name) { return; }
+    r.push(Tool { name: name.to_string(), definition, handler });
+}
+
+pub fn unregister(name: &str) {
+    REGISTRY.write().unwrap().retain(|t| t.name != name);
+}
+
+pub fn get(name: &str) -> Option<Tool> {
+    REGISTRY.read().unwrap().iter().find(|t| t.name == name).cloned()
+}
+
+pub fn definition(name: &str) -> Option<Value> { get(name).map(|t| t.definition) }
+
+/// get_all_tool_definitions_json
+pub fn all_definitions() -> Value {
+    Value::Array(REGISTRY.read().unwrap().iter().map(|t| t.definition.clone()).collect())
+}
+
+/// list_registered_tools
+pub fn list() -> Vec<String> { REGISTRY.read().unwrap().iter().map(|t| t.name.clone()).collect() }
+
+pub fn clear() { REGISTRY.write().unwrap().clear(); }
+
+/// Llama al handler sin hooks. Input vacío → `{}`.
+pub fn call_handler(name: &str, input: &Value) -> Option<ToolOutput> {
+    let t = get(name)?;
+    let input = if input.is_null() { Value::Object(Default::default()) } else { input.clone() };
+    Some((t.handler)(&input))
+}
+
+/// register_tool <name> para las tools nativas. false si el nombre no existe.
+/// El orden y el set por defecto (CODER_AGENT_TOOLS, hiveflow_mode con sesión)
+/// los decide `agent::tool_calling`, igual que `_register_agentic_tools`.
+pub fn register_named(name: &str) -> bool {
+    match name {
+        "read_file" => read_file::register(),
+        "write_file" => write_file::register(),
+        "edit_file" => edit_file::register(),
+        "glob_files" => glob_files::register(),
+        "grep_search" => grep_search::register(),
+        "bash_exec" => bash_exec::register(),
+        "web_fetch" => web_fetch::register(),
+        "subagent" => subagent::register(),
+        "hiveflow_mode" => hiveflow_mode::register(),
+        _ => return false,
+    }
+    true
+}
