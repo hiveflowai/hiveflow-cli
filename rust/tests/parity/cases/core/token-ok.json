@@ -1,0 +1,1 @@
+[{"method":"GET","path":"^/api/auth/cli/verify","body":{"email":"x@y.z","name":"Equis"}}]
