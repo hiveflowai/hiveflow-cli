@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# gh falso: registra la llamada y responde desde $FAKE_DIR/${GH_CASE:-default}/<clave>.txt
+echo "gh [$(basename "$PWD")] $*" >> "$HOME/gh.log"
+d="$FAKE_DIR/${GH_CASE:-default}"
+out() { [ -f "$d/$1.txt" ] && cat "$d/$1.txt"; return 0; }
+a="$*"
+case "$a" in
+  "pr list --state closed"*) out closed ;;
+  "pr list --state open --json headRefName "*) out open_bot ;;
+  "pr list --state open --json number,title,headRefName,author"*) out human ;;
+  "pr view "*" --json comments --jq [.comments[].body] | last"*) out comments ;;
+  "pr view "*" --json comments --jq [.comments[].body] | map"*) if [ -f "$d/reviewed.txt" ]; then cat "$d/reviewed.txt"; else echo 0; fi ;;
+  "pr view "*" --json title"*) out title ;;
+  "pr diff "*) out diff ;;
+  "pr comment "*) exit 0 ;;
+  *) exit 1 ;;
+esac

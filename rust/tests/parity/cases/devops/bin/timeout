@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# timeout(1) mínimo (macOS no lo trae): ignora el límite y ejecuta
+shift; exec "$@"
