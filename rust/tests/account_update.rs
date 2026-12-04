@@ -149,7 +149,7 @@ fn update_check_npm_and_tarball() {
     let mut srv = Command::new("python3").arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity/mock_backend.py"))
         .args(["--log", e.path("npm.jsonl").to_str().unwrap(), "--rules", rules.to_str().unwrap(), "--port-file", e.path("npmport").to_str().unwrap()])
         .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
-    for _ in 0..100 { if std::fs::read_to_string(e.path("npmport")).map(|s| !s.is_empty()).unwrap_or(false) { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
+    for _ in 0..600 { if std::fs::read_to_string(e.path("npmport")).map(|s| !s.is_empty()).unwrap_or(false) { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
     let reg = format!("http://127.0.0.1:{}/@hiveflow%2fcli/latest", std::fs::read_to_string(e.path("npmport")).unwrap().trim());
     std::fs::create_dir_all(e.path("npmroot")).unwrap();
     let envs = [("HIVEFLOW_ROOT", e.path("npmroot").to_str().unwrap().to_string()), ("HF_NPM_REGISTRY", reg.clone())];
