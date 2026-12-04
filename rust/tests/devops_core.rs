@@ -38,7 +38,7 @@ fn setup(cfg: Value, rules: Option<Value>) -> Env {
         let child = Command::new("python3").arg(mock).args(["--log"]).arg(root.join("requests.jsonl"))
             .arg("--rules").arg(root.join("rules.json")).arg("--port-file").arg(root.join("port")).spawn().unwrap();
         let mut port = 0;
-        for _ in 0..100 {
+        for _ in 0..600 {
             if let Ok(s) = std::fs::read_to_string(root.join("port")) { if let Ok(p) = s.trim().parse() { port = p; break; } }
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
