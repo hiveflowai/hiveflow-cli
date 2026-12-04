@@ -426,7 +426,9 @@ pub mod testing {
     //! proceso): se serializan con un candado y restauran todo al terminar.
     use std::sync::{Mutex, MutexGuard};
 
-    static LOCK: Mutex<()> = Mutex::new(());
+    /// Un solo candado para todas las pruebas que tocan cwd o env (también
+    /// `tool_calling::test_env_lock`): si cada grupo tuviera el suyo, se pisan.
+    pub static LOCK: Mutex<()> = Mutex::new(());
 
     pub struct Sandbox {
         _g: MutexGuard<'static, ()>,
