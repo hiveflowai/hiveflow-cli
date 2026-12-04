@@ -55,6 +55,9 @@ fn find_bash() -> Option<(String, u32, String)> {
     Some((b, maj.parse().unwrap_or(3), ver.to_string()))
 }
 
+/// HF_ENGINE_LOADED (lo consulta el REPL para /help): fuentes presentes y bash 4+.
+pub fn loaded() -> bool { engine_src().is_some() && find_bash().map(|b| b.1 >= 4).unwrap_or(false) }
+
 /// hf_engine_sync: baja el paquete del motor a la caché. false si no se pudo.
 pub fn hf_engine_sync() -> bool {
     let tok = auth::token();
