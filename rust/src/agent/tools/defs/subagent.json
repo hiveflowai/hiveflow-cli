@@ -1,0 +1,24 @@
+{
+  "name": "subagent",
+  "description": "Spawn a bounded child agentic session (`coder -agent <prompt>`) in a separate process and return its stdout, stderr, exit code, and duration. Use this to delegate self-contained sub-tasks (broad searches, exploratory passes, isolated refactors) so the parent agent's context window only sees the summary, not the child's turn-by-turn transcript. The child has access to the full tool registry (read_file, write_file, edit_file, bash_exec, web_fetch, grep_search, glob_files, ...) gated by the same permissions config as the parent. Requires permission (interactive confirm or persisted allowlist). Recursion is hard-capped at CODER_SUBAGENT_MAX_DEPTH (default 3) to prevent fork-bombs. A configurable timeout (default 600s, max 3600s) kills the child if exceeded. stdout and stderr are each truncated to 64KB.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "prompt": {
+        "type": "string",
+        "description": "Task description for the child agent. Should be self-contained: name files, paths, expected output format. The child does NOT see the parent's conversation history. Max 32KB."
+      },
+      "timeout_seconds": {
+        "type": "integer",
+        "description": "Maximum seconds the child is allowed to run before SIGTERM (then SIGKILL after a grace period). Defaults to 600 (10 min). Must be in [10, 3600].",
+        "minimum": 10,
+        "maximum": 3600
+      },
+      "working_directory": {
+        "type": "string",
+        "description": "Absolute or relative path to the directory in which the child should run. Defaults to the parent's cwd. Must exist and be a readable directory."
+      }
+    },
+    "required": ["prompt"]
+  }
+}

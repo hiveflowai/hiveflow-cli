@@ -1,0 +1,36 @@
+{
+  "name": "grep_search",
+  "description": "Recursively search files under a path (confined to cwd) for a regex pattern. Wraps ripgrep when available and falls back to grep. Read-only — no permission prompt. Default path is '.'. Symlinks are rejected, .git/ is excluded. Use 'glob' to scope by filename (e.g. '*.sh'). Output is file:line:content, capped at max_results (default 100, max 1000).",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "pattern": {
+        "type": "string",
+        "description": "Regex pattern. Treated as ERE-ish (rg uses Rust regex, grep -E). Set fixed_strings=true for literal matching."
+      },
+      "path": {
+        "type": "string",
+        "description": "File or directory inside the current working directory. Defaults to '.'."
+      },
+      "glob": {
+        "type": "string",
+        "description": "Optional file glob to scope the search (e.g. '*.sh', '*.md'). rg uses .gitignore-style globs (supports **), grep uses --include basename matching."
+      },
+      "case_insensitive": {
+        "type": "boolean",
+        "description": "Match case-insensitively. Default false."
+      },
+      "fixed_strings": {
+        "type": "boolean",
+        "description": "Treat 'pattern' as a literal string instead of a regex. Default false."
+      },
+      "max_results": {
+        "type": "integer",
+        "description": "Maximum total matches to return. Default 100, range [1, 1000].",
+        "minimum": 1,
+        "maximum": 1000
+      }
+    },
+    "required": ["pattern"]
+  }
+}

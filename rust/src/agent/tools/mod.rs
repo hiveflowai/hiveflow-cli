@@ -1,8 +1,12 @@
 //! Registro de tools del agente (contrato de lib/agent/tool_calling.sh):
 //! cada tool tiene una definición JSON (formato canónico de Anthropic:
 //! {name, description, input_schema}) y un handler que recibe el input JSON y
-//! devuelve (stdout, rc) igual que `tool_<name>_handler` en bash. Lo que en bash
-//! va a stderr se escribe a stderr directamente desde el handler.
+//! devuelve (stdout, stderr, rc) igual que `tool_<name>_handler` en bash. Lo que
+//! en bash el handler escribe a stderr (mensajes de error, `DENIED: …`) queda en
+//! `ToolOutput.stderr`: el loop agentic de bash le pasa al LLM `stdout+stderr`
+//! (`dispatch_tool … 2>&1`) y el hook tool_post solo `stdout`. Usa
+//! `ToolOutput::combined()` para lo que ve el LLM. Lo que es solo para el usuario
+//! (streaming en vivo de bash_exec, prompts de permisos) sí va directo a stderr.
 //!
 //! La orquestación (hooks pre/post, paralelismo, permisos) vive en
 //! `agent::tool_calling`; este módulo solo es el registro y los handlers.
@@ -15,6 +19,7 @@ pub mod glob_files;
 pub mod grep_search;
 pub mod hiveflow_mode;
 pub mod read_file;
+pub mod util;
 pub mod subagent;
 pub mod web_fetch;
 pub mod write_file;
@@ -23,11 +28,19 @@ pub mod write_file;
 pub struct ToolOutput {
     pub stdout: String,
     pub rc: i32,
+    /// Lo que el handler de bash escribía a stderr (con sus saltos de línea).
+    pub stderr: String,
 }
 
 impl ToolOutput {
-    pub fn ok(s: impl Into<String>) -> Self { Self { stdout: s.into(), rc: 0 } }
-    pub fn fail(rc: i32, s: impl Into<String>) -> Self { Self { stdout: s.into(), rc } }
+    pub fn ok(s: impl Into<String>) -> Self { Self { stdout: s.into(), rc: 0, stderr: String::new() } }
+    pub fn fail(rc: i32, s: impl Into<String>) -> Self { Self { stdout: s.into(), rc, stderr: String::new() } }
+    /// Error con mensaje a "stderr" (`echo "msg" >&2; return rc`). Añade el salto de línea.
+    pub fn err(rc: i32, msg: impl AsRef<str>) -> Self {
+        Self { stdout: String::new(), rc, stderr: format!("{}\n", msg.as_ref()) }
+    }
+    /// stdout + stderr, lo que el loop agentic de bash captura con `2>&1`.
+    pub fn combined(&self) -> String { format!("{}{}", self.stdout, self.stderr) }
 }
 
 pub type Handler = Arc<dyn Fn(&Value) -> ToolOutput + Send + Sync>;
