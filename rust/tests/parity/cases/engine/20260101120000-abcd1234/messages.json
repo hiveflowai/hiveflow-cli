@@ -1,0 +1,1 @@
+[{"role":"user","content":"hola"},{"role":"assistant","content":[{"type":"tool_use","id":"toolu_orphan","name":"ghost","input":{}}]}]
