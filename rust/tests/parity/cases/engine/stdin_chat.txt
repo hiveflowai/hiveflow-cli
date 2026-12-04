@@ -1,0 +1,8 @@
+primer mensaje
+/help
+/bogus
+/think
+segundo "con comillas"
+/reset
+/fix el test falla
+/exit

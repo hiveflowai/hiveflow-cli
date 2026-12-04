@@ -1,0 +1,1 @@
+[{"content":[{"type":"tool_use","id":"toolu_x","name":"ghost","input":{"command":"ls\nmás"}}],"stop_reason":"tool_use","usage":{"input_tokens":1,"output_tokens":1}}]
