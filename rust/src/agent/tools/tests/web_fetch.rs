@@ -138,7 +138,15 @@ fn fallback_strip_matches_bash_pipeline() {
                  "", "plain\n", "<script>a</script><style>b</style>c<script>d\n</style>e</script>f\n\t \n\nend"] {
         let tmp = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(tmp.path(), html).unwrap();
-        let script = format!("{BASH_PRELUDE} register_tool web_fetch >/dev/null; out=$(PATH=/usr/bin:/bin _web_fetch_render_html '{}' text); printf '%s' \"$out\" | sed '1d'", tmp.path().display());
+        // lynx/w3m/pandoc que fallan al frente del PATH: bash cae al strip nativo
+        // aunque el sistema los tenga (en Linux suelen estar en /usr/bin).
+        let nobin = tempfile::tempdir().unwrap();
+        for b in ["lynx", "w3m", "pandoc"] {
+            let f = nobin.path().join(b);
+            std::fs::write(&f, "#!/bin/sh\nexit 1\n").unwrap();
+            std::fs::set_permissions(&f, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        let script = format!("{BASH_PRELUDE} register_tool web_fetch >/dev/null; out=$(PATH={}:/usr/bin:/bin _web_fetch_render_html '{}' text); printf '%s' \"$out\" | sed '1d'", nobin.path().display(), tmp.path().display());
         let (o, _, _) = bash(&script);
         assert_eq!(fallback_strip(html.as_bytes()), crate::agent::tools::util::strip_trailing_newlines(&o), "html {html:?}");
     }
