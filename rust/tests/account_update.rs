@@ -124,7 +124,7 @@ fn update_check_and_cmd_git() {
     let o = open(&e, &r, &["update", "check"], &[("HIVEFLOW_LANG", "en")]);
     assert_eq!(o.rc, 0);
     has(&o, "Checking...");
-    has(&o, "You are on the latest version (v1.0.0, git).");
+    has(&o, &format!("You are on the latest version (v{}, git).", env!("CARGO_PKG_VERSION")));
     publish(&r, "v2");
     let o = open(&e, &r, &["update", "check"], &[("HIVEFLOW_LANG", "en")]);
     has(&o, "Update available (new commits on origin: ");
@@ -156,7 +156,7 @@ fn update_check_npm_and_tarball() {
     let run = |args: &[&str]| { let mut c = e.cmd(args); for (k, v) in &envs { c.env(k, v); } let o = c.output().unwrap();
         strip(&format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))) };
     let o = run(&["update", "check"]);
-    assert!(o.contains("Update available: v1.0.0 → v9.9.9. Run /update"), "{o}");
+    assert!(o.contains(&format!("Update available: v{} → v9.9.9. Run /update", env!("CARGO_PKG_VERSION"))), "{o}");
     assert_eq!(cfg(&e)["update"]["latest_version"], "9.9.9");
     let o = run(&["update"]);
     assert!(o.contains("Updating via npm..."), "{o}");

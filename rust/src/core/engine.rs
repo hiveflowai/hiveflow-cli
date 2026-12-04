@@ -122,8 +122,10 @@ pub fn dispatch(args: &[String]) -> i32 {
     let bash = find_bash();
     let bash4 = bash.as_ref().filter(|b| b.1 >= 4);
     let Some((bash_path, _, _)) = bash4 else {
-        if cfg!(windows) && bash.is_none() {
-            ui::err(&crate::core::shell::no_bash_error("The swarm engine (/swarm, /ralph)"));
+        if bash.is_none() {
+            // Binario standalone sin bash (p. ej. Windows): el motor es bash, lo decimos claro.
+            ui::err(&t("The swarm engine (swarm/ralph/prd/dashboard) runs on bash 4+ and no bash was found. Install bash (macOS: brew install bash; Windows: Git Bash or WSL) or point HIVEFLOW_BASH to it.",
+                       "El motor swarm (swarm/ralph/prd/dashboard) corre sobre bash 4+ y no se encontró bash. Instala bash (macOS: brew install bash; Windows: Git Bash o WSL) o apunta HIVEFLOW_BASH a él."));
             return 1;
         }
         let v = bash.map(|b| b.2).filter(|v| !v.is_empty()).unwrap_or_else(|| "3.x".into());

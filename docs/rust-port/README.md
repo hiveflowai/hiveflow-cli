@@ -62,3 +62,4 @@ Control (`remote control`, `remote __rc-daemon`, `remote stop`,
 `tests/remote_control_smoke.rs` lo prueba de punta a punta en las tres
 plataformas (en Windows, con bash oculto). Las pruebas que dependen de bash,
 `#!/bin/sh` o señales POSIX están marcadas `#[cfg(unix)]`.
+Distribución del binario (releases, instaladores, auto-actualización, npm): [DISTRIBUTION.md](DISTRIBUTION.md).

@@ -17,6 +17,7 @@ pub mod metrics;
 pub mod prompts;
 pub mod remote;
 pub mod repl;
+pub mod resources;
 pub mod review;
 pub mod router;
 pub mod shell;
