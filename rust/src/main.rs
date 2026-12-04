@@ -30,6 +30,17 @@ pub fn resource_root() -> std::path::PathBuf {
     std::path::PathBuf::from(".")
 }
 
+/// Directorio actual como lo da `pwd` en bash (ruta lógica: respeta symlinks
+/// como /var → /private/var si $PWD apunta al mismo directorio).
+pub fn logical_cwd() -> String {
+    let phys = std::env::current_dir().unwrap_or_default();
+    if let Ok(p) = std::env::var("PWD") {
+        let pp = std::path::Path::new(&p);
+        if pp.is_absolute() && pp.canonicalize().ok() == phys.canonicalize().ok() { return p; }
+    }
+    phys.display().to_string()
+}
+
 fn help() {
     ui::banner();
     let lines_es = [

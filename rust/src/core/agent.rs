@@ -76,7 +76,7 @@ fn shallow_listing() -> String {
 /// Respeta un CODER_SYSTEM_PROMPT previo; opt-out HIVEFLOW_NO_PROJECT_CONTEXT=1.
 pub fn project_context() {
     if env("HIVEFLOW_NO_PROJECT_CONTEXT") == "1" || !env("CODER_SYSTEM_PROMPT").is_empty() { return; }
-    let pwd = std::env::current_dir().map(|p| p.display().to_string()).unwrap_or_default();
+    let pwd = crate::logical_cwd();
     let mut ctx = format!("You are the Hiveflow CLI native agent working in: {pwd}");
     // Referencia del API en segundo plano (como `( hf_docs_sync ) &`).
     std::thread::spawn(|| { docs_sync(false); });
