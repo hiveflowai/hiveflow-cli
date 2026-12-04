@@ -192,3 +192,28 @@ quedan en `$PARITY_OUT/<caso>/{bash,rust}/` (`requests`, `stdout`, `config`). En
 ## 6. Nuevo en Rust (no existe en bash)
 
 - **`hiveflow worker daemon <name>`**: la misma pasada de `worker run` (mismo lock) en bucle, sin cron. Relee `.every` en cada vuelta, se detiene si se borra el worker y sirve para launchd o systemd. Para pruebas: `HIVEFLOW_WORKER_DAEMON_PASSES=N`, `HIVEFLOW_WORKER_DAEMON_SLEEP=S`. Prueba: `devops_workers::daemon_runs_passes_at_cadence_without_cron`. Detalle en [devops.md](groups/devops.md).
+
+## Plataformas probadas (4 dic 2026, commit 464a530)
+
+Binario: `aarch64-unknown-linux-musl` estático (6.5 MB) compilado en rb000 con
+`CC_aarch64_unknown_linux_musl=cc cargo build --release --target aarch64-unknown-linux-musl`;
+en macOS el binario nativo arm64 (6.3 MB). Mismas 6 suites de paridad en cada nodo.
+
+| Nodo | Sistema | jq | cargo test | Paridad (306) |
+|---|---|---|---|---|
+| Mac mini | macOS arm64 | 1.7.1 | 182/182 | 306/306 |
+| rb000 | Debian 13, glibc 2.41 | 1.7 | 182/182 | 306/306 |
+| rb001–rb003 | Debian 13, glibc 2.41 | 1.7 | — (mismo binario) | 306/306 |
+| AGX | Ubuntu 22.04, glibc 2.35 | **1.6** | — | 300/306 |
+| Nano | Ubuntu 22.04, glibc 2.35 | **1.6** | — | 300/306 |
+
+En AGX y Nano los 6 casos que difieren (`engine_interactive_claude/gemini`,
+`shell-remote-control-regfail`, `shell-repl-freetext`, `shell-repl-rc-local`,
+`shell-repl-slash_more`) fallan **del lado de bash**: el CLI de bash usa funciones de
+jq 1.7 (`jq: invalid JSON text passed to --argjson`) y con jq 1.6 no crea la sesión,
+deja el hilo vacío o registra sin body. El binario de Rust no usa jq y se comporta
+igual que en las Raspberry. Para paridad limpia ahí hace falta jq ≥ 1.7.
+
+Bugs encontrados al probar en Linux y ya corregidos: escritura no atómica de los
+archivos de estado de Remote Control (la sesión salía `?:?`) y `/remote stop` sin
+esperar al daemon (un latido en vuelo la dejaba "connected").
