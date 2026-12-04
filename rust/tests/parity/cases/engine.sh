@@ -77,7 +77,7 @@ llm_case() {
         "$bin" "$@" <"${stdin/#-//dev/null}" >"$d/stdout.raw" 2>"$d/stderr.raw" ); echo $? >"$d/rc"
     kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
     strip <"$d/stdout.raw" >"$d/stdout"; strip <"$d/stderr.raw" >"$d/stderr"
-    python3 -c "import json,sys;[print(json.dumps(json.loads(l),sort_keys=True)) for l in open(sys.argv[1])]" "$d/llm.jsonl" | sed "s#$d#<DIR>#g" >"$d/requests"
+    python3 -c "import json,sys;[print(json.dumps(json.loads(l),sort_keys=True)) for l in open(sys.argv[1])]" "$d/llm.jsonl" | sed "s#$(cd "$d" && pwd -P)#<DIR>#g; s#$(cd "$d" && pwd)#<DIR>#g; s#$d#<DIR>#g" >"$d/requests"
     # estado de sesiones: messages.json normalizado + meta sin tiempos/ids
     : >"$d/sessions"
     local s
