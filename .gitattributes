@@ -1,0 +1,4 @@
+# GitHub language stats: the bash test suites (1.x tests and parity cases)
+# are not product code; count the CLI itself.
+tests/** linguist-detectable=false
+rust/tests/parity/** linguist-detectable=false
