@@ -1015,7 +1015,10 @@ pub fn rc_stop(quiet: bool) -> i32 {
                 // Esperar a que el daemon muera (máx. 3 s): si sigue vivo, un latido
                 // en vuelo puede escribir "connected" después de la desconexión.
                 for _ in 0..60 {
-                    // SAFETY: señal 0 solo comprueba si el proceso existe.
+                    // SAFETY: si es hijo nuestro (lanzado desde este REPL), lo
+                    // cosechamos para que no quede zombie; señal 0 solo comprueba
+                    // si el proceso sigue existiendo.
+                    unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG); }
                     if unsafe { libc::kill(pid, 0) } != 0 { break; }
                     std::thread::sleep(std::time::Duration::from_millis(50));
                 }
