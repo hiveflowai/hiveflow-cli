@@ -77,6 +77,6 @@ pub fn handler(input: &Value) -> ToolOutput {
 
 pub fn register() { reg("hiveflow_mode", definition(), Arc::new(handler)); }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests/hiveflow_mode.rs"]
 mod tests;

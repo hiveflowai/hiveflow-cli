@@ -71,6 +71,7 @@ mod tests {
 
     /// GET {api}/api/cli/prompts con Bearer: la misma petición que hf_prompts_sync
     /// (bash corre contra el mismo servidor local) y el mismo pack cacheado.
+    #[cfg(unix)]
     #[test]
     fn sync_request_matches_bash() {
         use crate::agent::tools::util::testing::*;

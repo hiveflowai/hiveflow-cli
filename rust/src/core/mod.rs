@@ -19,6 +19,8 @@ pub mod remote;
 pub mod repl;
 pub mod review;
 pub mod router;
+pub mod shell;
+pub mod sys;
 pub mod tabs;
 pub mod tickets;
 pub mod tools;

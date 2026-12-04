@@ -1,6 +1,9 @@
 //! agents (list + conversation), blurb and the swarm engine passthrough. No bash suite
 //! covered these; the cases follow lib/core/{agents,blurb,engine}.sh. Fake servers,
 //! a fake serial "device" file and a fake `bash` only — never real hardware or engine.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 #[path = "account_util.rs"]
 mod util;
 use base64::Engine as _;

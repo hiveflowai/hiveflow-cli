@@ -74,10 +74,7 @@ pub fn basename(p: &str) -> String {
     match t.rfind('/') { None => t.to_string(), Some(i) => t[i + 1..].to_string() }
 }
 
-pub fn access(p: &str, mode: i32) -> bool {
-    let Ok(c) = std::ffi::CString::new(p) else { return false };
-    unsafe { libc::access(c.as_ptr(), mode) == 0 }
-}
+pub fn access(p: &str, mode: i32) -> bool { crate::core::sys::access(p, mode) }
 
 /// `[ -L p ]`
 pub fn is_symlink(p: &str) -> bool { std::fs::symlink_metadata(p).map(|m| m.file_type().is_symlink()).unwrap_or(false) }
@@ -88,11 +85,11 @@ pub fn is_dir(p: &str) -> bool { std::fs::metadata(p).map(|m| m.is_dir()).unwrap
 /// `[ -f p ]`
 pub fn is_file(p: &str) -> bool { std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false) }
 /// `[ -r p ]`
-pub fn readable(p: &str) -> bool { access(p, libc::R_OK) }
+pub fn readable(p: &str) -> bool { access(p, crate::core::sys::R_OK) }
 /// `[ -w p ]`
-pub fn writable(p: &str) -> bool { access(p, libc::W_OK) }
+pub fn writable(p: &str) -> bool { access(p, crate::core::sys::W_OK) }
 /// `[ -x p ]`
-pub fn executable(p: &str) -> bool { access(p, libc::X_OK) }
+pub fn executable(p: &str) -> bool { access(p, crate::core::sys::X_OK) }
 
 /// `$(cd "$dir" 2>/dev/null && pwd -P)`
 pub fn cd_pwd_p(dir: &str) -> Option<String> {
@@ -131,10 +128,13 @@ fn rand_suffix() -> String {
 
 /// `mktemp "<prefix>.XXXXXX"` / `mktemp "<template-sin-XXXXXX>"`: archivo nuevo 0600.
 pub fn mktemp_file(prefix: &str) -> std::io::Result<String> {
-    use std::os::unix::fs::OpenOptionsExt;
     for _ in 0..100 {
         let p = format!("{prefix}{}", rand_suffix());
-        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&p) {
+        let mut o = std::fs::OpenOptions::new();
+        o.write(true).create_new(true);
+        #[cfg(unix)]
+        { use std::os::unix::fs::OpenOptionsExt; o.mode(0o600); }
+        match o.open(&p) {
             Ok(_) => return Ok(p),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -145,10 +145,13 @@ pub fn mktemp_file(prefix: &str) -> std::io::Result<String> {
 
 /// `mktemp -d "<prefix>XXXXXX"`: directorio nuevo 0700.
 pub fn mktemp_dir(prefix: &str) -> std::io::Result<String> {
-    use std::os::unix::fs::DirBuilderExt;
     for _ in 0..100 {
         let p = format!("{prefix}{}", rand_suffix());
-        match std::fs::DirBuilder::new().mode(0o700).create(&p) {
+        #[allow(unused_mut)]
+        let mut b = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        { use std::os::unix::fs::DirBuilderExt; b.mode(0o700); }
+        match b.create(&p) {
             Ok(_) => return Ok(p),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(e),
@@ -329,10 +332,7 @@ pub struct RunResult {
 
 fn epoch_secs() -> u64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) }
 
-pub fn exit_code(st: std::process::ExitStatus) -> i32 {
-    use std::os::unix::process::ExitStatusExt;
-    st.code().unwrap_or_else(|| 128 + st.signal().unwrap_or(0))
-}
+pub fn exit_code(st: std::process::ExitStatus) -> i32 { crate::core::sys::exit_code(st) }
 
 /// Corre `cmd` en segundo plano con stdin=/dev/null (como `cmd &` en bash no
 /// interactivo), stdout/stderr a archivos temporales y un watchdog: al pasar
@@ -382,12 +382,12 @@ pub fn run_with_watchdog(mut cmd: std::process::Command, timeout: u64, grace: u6
         Some(st) => st,
         None => {
             timed_out = true;
-            let pid = child.id() as i32;
-            unsafe { libc::kill(pid, libc::SIGTERM); }
+            let pid = child.id();
+            crate::core::sys::terminate(pid);
             let st = if grace > 0 { child.wait_timeout(Duration::from_secs(grace))? } else { child.try_wait()? };
             match st {
                 Some(st) => st,
-                None => { unsafe { libc::kill(pid, libc::SIGKILL); } child.wait()? }
+                None => { crate::core::sys::kill_hard(pid); child.wait()? }
             }
         }
     };
@@ -424,12 +424,15 @@ pub fn eprint_raw(s: &str) {
 pub mod testing {
     //! Las pruebas cambian cwd y variables de entorno (estado global del
     //! proceso): se serializan con un candado y restauran todo al terminar.
-    use std::sync::{Mutex, MutexGuard};
+    use std::sync::Mutex;
+    #[cfg(unix)]
+    use std::sync::MutexGuard;
 
     /// Un solo candado para todas las pruebas que tocan cwd o env (también
     /// `tool_calling::test_env_lock`): si cada grupo tuviera el suyo, se pisan.
     pub static LOCK: Mutex<()> = Mutex::new(());
 
+    #[cfg(unix)]
     pub struct Sandbox {
         _g: MutexGuard<'static, ()>,
         pub dir: tempfile::TempDir,
@@ -439,6 +442,7 @@ pub mod testing {
     }
 
     /// Variables que las pruebas pueden tocar: se guardan y restauran.
+    #[cfg(unix)]
     const VARS: &[&str] = &[
         "HOME", "HF_CONFIG_DIR", "HF_CONFIG_FILE", "HIVEFLOW_CONFIG_DIR", "HIVEFLOW_ENGINE_DIR", "HIVEFLOW_API_URL",
         "PERMISSIONS_CONFIG", "CODER_YES", "CODER_BACKUP_DIR", "CODER_HOOKS_CONFIG", "CODER_MCP_CONFIG",
@@ -451,6 +455,7 @@ pub mod testing {
         "MCP_STUB_PAGINATE", "MCP_STUB_TOOLS_LIST_FAIL", "HIVEFLOW_LANG", "HF_API_STUB",
     ];
 
+    #[cfg(unix)]
     impl Sandbox {
         /// HOME, config de hiveflow y config del motor (permisos, hooks, MCP,
         /// backups) apuntan a un directorio temporal; cwd = `<tmp>/work`.
@@ -495,6 +500,7 @@ pub mod testing {
         }
     }
 
+    #[cfg(unix)]
     impl Drop for Sandbox {
         fn drop(&mut self) {
             let _ = std::env::set_current_dir(&self.old_cwd);
@@ -553,6 +559,7 @@ pub mod testing {
     }
 
     /// Captura lo que se escribe al fd 2 (stderr real) mientras corre `f`.
+    #[cfg(unix)]
     pub fn capture_fd2<R>(f: impl FnOnce() -> R) -> (R, String) {
         use std::io::{Read, Seek, SeekFrom};
         let mut file = tempfile::tempfile().unwrap();
@@ -660,6 +667,7 @@ mod tests {
         assert!(glob_match_ci("CONFIG.SH", "config.sh"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn bash_glob_matches_bash() {
         // Diferencial contra `[[ s == $p ]]` del bash real. (Un `[` sin cerrar es

@@ -114,7 +114,20 @@ fn agent_cmd(mut args: Vec<String>) -> i32 {
     if plan { core::agent::plan(&prompt) } else { core::agent::run(&prompt) }
 }
 
+/// Windows: el CLI (como el de bash) lee `$HOME` en muchos lugares; si no está
+/// definida se toma el perfil del usuario. También activa los colores ANSI de la consola.
+fn platform_init() {
+    #[cfg(windows)]
+    {
+        if std::env::var_os("HOME").map(|h| h.is_empty()).unwrap_or(true) {
+            if let Some(h) = dirs::home_dir() { std::env::set_var("HOME", h); }
+        }
+        let _ = crossterm::ansi_support::supports_ansi();
+    }
+}
+
 fn main() {
+    platform_init();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     std::env::set_var("HIVEFLOW_ROOT", resource_root());
     config::init();

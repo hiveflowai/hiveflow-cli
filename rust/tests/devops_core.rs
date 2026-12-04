@@ -2,6 +2,9 @@
 //! (port de tests/test_api_large_body.sh), cron de /tickets con crontab falso,
 //! intake, deploy, loop y eval. Todo local: backend falso (mock_backend.py),
 //! HOME/config temporales y binarios falsos en el PATH.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 use serde_json::{json, Value};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};

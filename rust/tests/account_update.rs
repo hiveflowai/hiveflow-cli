@@ -1,6 +1,9 @@
 //! Port of tests/test_auto_update.sh (lib/core/update.sh) with real git repos in a temp
 //! dir (no network). [-] The install step is a documented TODO in the Rust port, so the
 //! cases where bash pulls and relaunches assert the "could not update" path instead.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 #[path = "account_util.rs"]
 mod util;
 use std::path::Path;

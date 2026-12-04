@@ -6,7 +6,6 @@ use crate::core::{config, intake, metrics, prompts, router, tools, ui};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// hf_eval_dir
 pub fn eval_dir() -> PathBuf {
@@ -121,7 +120,7 @@ pub fn eval_run(limit: i64) -> i32 {
         let has_test_script = std::fs::read_to_string(wt.join("package.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .map(|v| tickets::truthy(v.get("scripts").and_then(|s| s.get("test")).unwrap_or(&NULL))).unwrap_or(false);
         if has_test_script {
-            let mut c = Command::new("npm");
+            let mut c = crate::core::shell::cmd("npm");
             c.args(["test", "--silent"]).current_dir(&wt);
             if tools::run_with_timeout(c, 900, false, false).0 == 0 { score += 25; detail.push_str(",tests-ok"); } else { detail = format!("{detail},{}", t("tests-fail", "tests-fallan")); }
         } else {

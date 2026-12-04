@@ -247,20 +247,8 @@ pub fn process_user_chunk(pending: &mut String, chunk: &str) -> UserInput {
 /// _agentic_check_user_input: solo interactivo y con stdin TTY; lee sin bloquear.
 fn check_user_input() -> UserInput {
     if !interactive() || !std::io::stdin().is_terminal() { return UserInput::Queued(String::new()); }
-    let mut buf = [0u8; 4096];
-    let n = unsafe {
-        let mut saved: libc::termios = std::mem::zeroed();
-        if libc::tcgetattr(0, &mut saved) != 0 { return UserInput::Queued(String::new()); }
-        let mut raw = saved;
-        raw.c_lflag &= !(libc::ICANON | libc::ECHO);
-        raw.c_cc[libc::VMIN] = 0;
-        raw.c_cc[libc::VTIME] = 0;
-        libc::tcsetattr(0, libc::TCSANOW, &raw);
-        let n = libc::read(0, buf.as_mut_ptr() as *mut libc::c_void, buf.len());
-        libc::tcsetattr(0, libc::TCSANOW, &saved);
-        n
-    };
-    let chunk = if n > 0 { String::from_utf8_lossy(&buf[..n as usize]).to_string() } else { String::new() };
+    let Some(bytes) = crate::core::sys::tty_read_pending() else { return UserInput::Queued(String::new()) };
+    let chunk = String::from_utf8_lossy(&bytes).to_string();
     let mut p = PENDING.lock().unwrap();
     if chunk.is_empty() && p.is_empty() { return UserInput::Queued(String::new()); }
     process_user_chunk(&mut p, &chunk)

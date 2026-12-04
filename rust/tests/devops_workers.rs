@@ -4,6 +4,9 @@
 //! Todo local: API con HF_API_STUB (script que registra y responde), servidor
 //! HTTP en un hilo para las URLs de S3, `claude` y `crontab` falsos en el PATH,
 //! HOME y config en carpetas temporales.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;

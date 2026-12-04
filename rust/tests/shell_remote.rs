@@ -4,6 +4,9 @@
 //! por una función; aquí el binario habla con un servidor local que registra cada
 //! petición y responde según el caso. HOME, config y PATH son temporales; nunca se
 //! toca ~/.config/hiveflow ni el backend real.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};

@@ -36,9 +36,14 @@ serde_yaml = "0.9"
 url = "2"
 html2text = "0.12"
 tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
-libc = "0.2"
-ctrlc = "3"
 wait-timeout = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+ctrlc = "3"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Console"] }
 
 [dev-dependencies]
 assert_cmd = "2"

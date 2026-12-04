@@ -48,7 +48,9 @@ pub fn engine_src() -> Option<(PathBuf, PathBuf)> {
 
 /// Un bash y su versión: (ruta, BASH_VERSINFO[0], BASH_VERSION).
 fn find_bash() -> Option<(String, u32, String)> {
-    let b = std::env::var("HIVEFLOW_BASH").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "bash".into());
+    // Windows: Git Bash (ver core::shell); unix: `bash` del PATH, como siempre.
+    let b = std::env::var("HIVEFLOW_BASH").ok().filter(|s| !s.is_empty())
+        .or_else(|| crate::core::shell::bash().map(|p| p.to_string_lossy().into_owned()))?;
     let o = Command::new(&b).args(["-c", "printf '%s|%s' \"${BASH_VERSINFO[0]}\" \"$BASH_VERSION\""]).output().ok()?;
     let out = String::from_utf8_lossy(&o.stdout).to_string();
     let (maj, ver) = out.split_once('|')?;
@@ -91,17 +93,9 @@ pub fn hf_engine_sync() -> bool {
     true
 }
 
-#[cfg(unix)]
-fn perm(m: &std::fs::Metadata) -> u32 { use std::os::unix::fs::PermissionsExt; m.permissions().mode() }
-#[cfg(not(unix))]
-fn perm(_: &std::fs::Metadata) -> u32 { 0o700 }
+fn perm(m: &std::fs::Metadata) -> u32 { crate::core::sys::mode(m) }
 
-fn chmod(p: &Path, mode: u32) {
-    #[cfg(unix)]
-    { use std::os::unix::fs::PermissionsExt; let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)); }
-    #[cfg(not(unix))]
-    { let _ = (p, mode); }
-}
+fn chmod(p: &Path, mode: u32) { crate::core::sys::set_mode(p, mode) }
 
 const SHIM: &str = r#"
 CONFIG_DIR="${HIVEFLOW_ENGINE_DIR:-$HOME/.config/coder-cli}"
@@ -128,6 +122,10 @@ pub fn dispatch(args: &[String]) -> i32 {
     let bash = find_bash();
     let bash4 = bash.as_ref().filter(|b| b.1 >= 4);
     let Some((bash_path, _, _)) = bash4 else {
+        if cfg!(windows) && bash.is_none() {
+            ui::err(&crate::core::shell::no_bash_error("The swarm engine (/swarm, /ralph)"));
+            return 1;
+        }
         let v = bash.map(|b| b.2).filter(|v| !v.is_empty()).unwrap_or_else(|| "3.x".into());
         ui::err(&if is_es() { format!("El motor swarm necesita bash 4+ (tienes {v}). En macOS: brew install bash") } else { format!("The swarm engine needs bash 4+ (you have {v}). On macOS: brew install bash") });
         return 1;
