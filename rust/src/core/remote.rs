@@ -206,7 +206,7 @@ pub fn remote_run(args: &[String]) -> i32 {
     let _ = std::fs::create_dir_all(&d);
     let log = d.join(format!("{id}.log"));
     let meta = d.join(format!("{id}.json"));
-    let _ = std::fs::write(&meta, format!("{}\n", json!({"run_id": id, "ticket": ticket, "node": node, "type": ty, "status": "running"})));
+    let _ = write_atomic(&meta, format!("{}\n", json!({"run_id": id, "ticket": ticket, "node": node, "type": ty, "status": "running"})));
     metrics::metric("remote_run_started", &ticket, &[("run_id", id.clone()), ("node", node.clone())]);
     ui::ok(&tr2(&format!("Run {id} → ticket {ticket} on node '{node}' ({ty})"), &format!("Run {id} → ticket {ticket} en nodo '{node}' ({ty})")));
     let mut c = Command::new(exe());
@@ -254,7 +254,7 @@ pub fn run_finish(meta: &Path, rc: i32) {
         o.insert("status".into(), json!(status));
         o.insert("exit".into(), json!(rc));
     }
-    let _ = std::fs::write(meta, format!("{}\n", serde_json::to_string_pretty(&m).unwrap_or_default()));
+    let _ = write_atomic(meta, format!("{}\n", serde_json::to_string_pretty(&m).unwrap_or_default()));
     let tid = jr(m.get("ticket"));
     metrics::metric("remote_run_finished", &tid, &[("run_id", jr(m.get("run_id"))), ("status", status.into())]);
 }
@@ -384,7 +384,7 @@ pub fn split_status(raw: &str) -> (String, String) {
 /// _hf_rc_note_status: el código de la última llamada viaja por archivo.
 fn note_status(code: &str) {
     let d = state_dir();
-    if d.is_dir() { let _ = std::fs::write(d.join("last_status"), code); }
+    if d.is_dir() { let _ = write_atomic(d.join("last_status"), code); }
 }
 /// _hf_rc_last_status
 pub fn last_status() -> String { read_trim(&state_dir().join("last_status")) }
@@ -425,7 +425,7 @@ pub fn relay_register(sid: &str, conv: &str, new: bool) {
         let dir = PathBuf::from(local_dir());
         for s in ["sessions", "inbox", "outbox"] { let _ = std::fs::create_dir_all(dir.join(s)); }
         let v = json!({"session_id": sid, "operator": user(), "cwd": pwd(), "host": hostname(), "status": "connected", "last_seen": now()});
-        let _ = std::fs::write(dir.join("sessions").join(format!("{sid}.json")), format!("{v}\n"));
+        let _ = write_atomic(dir.join("sessions").join(format!("{sid}.json")), format!("{v}\n"));
     } else if let Some(url) = r.strip_prefix("http:") {
         let resp = http("POST", &format!("{url}/register"), Some(&register_body(sid, conv, new)), 10).body;
         let v = parse(&resp);
@@ -474,7 +474,7 @@ pub fn resolve_agent(r: &str) -> bool {
 /// _hf_rc_auth_stop <sid> <código>: el backend rechazó las credenciales → parar.
 fn auth_stop(sid: &str, code: &str) {
     let d = state_dir();
-    let _ = std::fs::write(d.join("stopped"), format!("auth_rejected:{code}"));
+    let _ = write_atomic(d.join("stopped"), format!("auth_rejected:{code}"));
     let _ = std::fs::remove_file(d.join("daemon.pid"));
     println!("[rc {}] {}", crate::core::tickets::date_ft(), tr2(&format!("stopped: the backend rejected this terminal's credentials (HTTP {code})"), &format!("detenido: el backend rechazó las credenciales de esta terminal (HTTP {code})")));
     let _ = std::io::stdout().flush();
@@ -498,7 +498,7 @@ fn update_due(last: &mut i64) -> bool {
 /// _hf_rc_update_stop
 fn update_stop() {
     let d = state_dir();
-    let _ = std::fs::write(d.join("stopped"), "update");
+    let _ = write_atomic(d.join("stopped"), "update");
     let _ = std::fs::remove_file(d.join("daemon.pid"));
     println!("[rc {}] {}", crate::core::tickets::date_ft(), t("stopped to load a new version of the CLI", "detenido para cargar una versión nueva del CLI"));
     let _ = std::io::stdout().flush();
@@ -547,7 +547,7 @@ pub fn probe_permissions() {
     let hs: Vec<_> = TCC_FOLDERS.iter().map(|k| { let d = tcc_dir(k); std::thread::spawn(move || probe_folder(&d)) }).collect();
     let r: Vec<&str> = hs.into_iter().map(|h| h.join().unwrap_or("ok")).collect();
     let v = json!({"desktop": r[0], "documents": r[1], "downloads": r[2]});
-    let _ = std::fs::write(sdir.join("permissions.json"), format!("{v}\n"));
+    let _ = write_atomic(sdir.join("permissions.json"), format!("{v}\n"));
 }
 
 /// _hf_rc_permissions_json
@@ -573,7 +573,7 @@ pub fn permissions_mark(k: &str) {
     let mut v = if f.is_file() { parse(&read_trim(&f)) } else { json!({}) };
     if let Value::Object(o) = &mut v {
         o.insert(k.into(), json!("blocked"));
-        let _ = std::fs::write(&f, format!("{v}\n"));
+        let _ = write_atomic(&f, format!("{v}\n"));
     }
 }
 
@@ -698,7 +698,7 @@ pub fn relay_heartbeat(sid: &str) {
             o.insert("last_seen".into(), json!(now()));
             o.insert("status".into(), json!("connected"));
         }
-        let _ = std::fs::write(&f, format!("{}\n", serde_json::to_string_pretty(&v).unwrap_or_default()));
+        let _ = write_atomic(&f, format!("{}\n", serde_json::to_string_pretty(&v).unwrap_or_default()));
     } else if let Some(url) = r.strip_prefix("http:") {
         let mut o = json!({"session_id": sid});
         if let Some(p) = permissions_arg() { o["permissions"] = p; }
@@ -721,7 +721,7 @@ pub fn relay_disconnect(sid: &str) {
         if !f.is_file() { return; }
         let mut v = parse(&read_trim(&f));
         if let Value::Object(o) = &mut v { o.insert("status".into(), json!("disconnected")); }
-        let _ = std::fs::write(&f, format!("{}\n", serde_json::to_string_pretty(&v).unwrap_or_default()));
+        let _ = write_atomic(&f, format!("{}\n", serde_json::to_string_pretty(&v).unwrap_or_default()));
     } else if let Some(url) = r.strip_prefix("http:") {
         http("POST", &format!("{url}/disconnect"), Some(&json!({"session_id": sid})), 8);
     }
@@ -788,7 +788,7 @@ pub fn relay_respond(sid: &str, mid: &str, output: &str, files: &str) {
     let r = relay();
     if r.starts_with("local:") {
         let v = json!({"msg_id": mid, "output": output, "files": f, "status": "done"});
-        let _ = std::fs::write(PathBuf::from(local_dir()).join("outbox").join(format!("{mid}.json")), format!("{v}\n"));
+        let _ = write_atomic(PathBuf::from(local_dir()).join("outbox").join(format!("{mid}.json")), format!("{v}\n"));
     } else if let Some(url) = r.strip_prefix("http:") {
         http("POST", &format!("{url}/respond"), Some(&json!({"session_id": sid, "msg_id": mid, "output": output, "files": f})), 30);
     }
@@ -993,7 +993,7 @@ pub fn attach_thread() {
     relay_register(&sid, "", false);
     let r = reg();
     if !r.conv_id.is_empty() {
-        let _ = std::fs::write(sdir.join("conversation"), &r.conv_id);
+        let _ = write_atomic(sdir.join("conversation"), &r.conv_id);
         let title = if r.conv_title.is_empty() { "CLI".to_string() } else { r.conv_title.clone() };
         ui::dim(&tr2(&format!("cloud: Genius conversation {title} ({})", r.conv_id), &format!("nube: conversación de Genius {title} ({})", r.conv_id)));
         if (r.conv_msgs.is_empty() || r.conv_msgs == "0") && !agent::repl_session().is_empty() {
@@ -1081,8 +1081,8 @@ pub fn remote_control(args: &[String]) -> i32 {
         ui::dim(&t("Your token may belong to ANOTHER environment. Check the statusline tag and run /login against this one.", "Tu token puede ser de OTRO ambiente. Mira la etiqueta de la statusline y haz /login contra este."));
         return 1;
     }
-    let _ = std::fs::write(sdir.join("session"), &sid);
-    let _ = std::fs::write(sdir.join("conversation"), &r.conv_id);
+    let _ = write_atomic(sdir.join("session"), &sid);
+    let _ = write_atomic(sdir.join("conversation"), &r.conv_id);
     let thread = repl::thread_suffix(&agent::repl_session());
     println!();
     ui::ok(&tr2(&format!("Remote Control active — thread {B}🧵 {thread}{R}"), &format!("Remote Control activo — hilo {B}🧵 {thread}{R}")));
@@ -1129,7 +1129,7 @@ fn spawn_daemon(sid: &str, sdir: &Path) {
         Err(_) => { c.stdout(Stdio::null()).stderr(Stdio::null()); }
     }
     if let Ok(mut child) = detached(&mut c).spawn() {
-        let _ = std::fs::write(sdir.join("daemon.pid"), child.id().to_string());
+        let _ = write_atomic(sdir.join("daemon.pid"), child.id().to_string());
         // Sin zombis mientras viva este proceso (bash recoge sus jobs).
         std::thread::spawn(move || { let _ = child.wait(); });
     }
@@ -1440,6 +1440,19 @@ pub fn cmd(args: &[String]) -> i32 {
     };
     join_bg();
     rc
+}
+
+
+/// Escritura atómica (temporal en la misma carpeta + rename), como el
+/// `jq … > "$tmp" && mv "$tmp" "$f"` de bash: el daemon y la terminal leen y
+/// escriben los mismos archivos de estado, y un lector nunca debe ver el
+/// archivo truncado a medias (en Linux pasaba: la sesión salía como `?:?`).
+fn write_atomic(path: impl AsRef<std::path::Path>, content: impl AsRef<[u8]>) -> std::io::Result<()> {
+    let path = path.as_ref();
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
+    let mut tmp = tempfile::NamedTempFile::new_in(dir)?;
+    std::io::Write::write_all(&mut tmp, content.as_ref())?;
+    tmp.persist(path).map(|_| ()).map_err(|e| e.error)
 }
 
 #[cfg(test)]
