@@ -1,0 +1,10 @@
+/permissions
+/permissions allow write_file /tmp/parity/*
+/permissions deny bash_exec curl *evil*
+/permissions allow write_file /tmp/parity/*
+/permissions list
+/permissions remove allow write_file /tmp/parity/*
+/permissions remove bogus x y
+/permissions frob
+/permissions list
+/exit

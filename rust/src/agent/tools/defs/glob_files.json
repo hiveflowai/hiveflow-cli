@@ -1,0 +1,33 @@
+{
+  "name": "glob_files",
+  "description": "Recursively list files (or directories) under a path (confined to cwd) matching a glob pattern. Backed by find. Read-only — no permission prompt. Default path is '.', default type is 'file'. Symlinks at the root path are rejected. The .git/ directory is excluded. Patterns without '/' match basename (e.g. '*.sh'); patterns with '/' match against the full path (e.g. 'lib/*.sh', 'tests/test_*.sh'). '**' is treated as '*' (find recurses by default). Output is sorted lexically and capped at max_results (default 100, max 1000).",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "pattern": {
+        "type": "string",
+        "description": "Glob pattern. Without '/' it matches basename. With '/' it matches the full path. '**' is flattened to '*'."
+      },
+      "path": {
+        "type": "string",
+        "description": "Directory inside the current working directory to search under. Defaults to '.'."
+      },
+      "case_insensitive": {
+        "type": "boolean",
+        "description": "Case-insensitive match. Default false."
+      },
+      "type": {
+        "type": "string",
+        "description": "Entry type to match: 'file' (default), 'dir', or 'any'.",
+        "enum": ["file", "dir", "any"]
+      },
+      "max_results": {
+        "type": "integer",
+        "description": "Maximum number of matches to return. Default 100, range [1, 1000].",
+        "minimum": 1,
+        "maximum": 1000
+      }
+    },
+    "required": ["pattern"]
+  }
+}
