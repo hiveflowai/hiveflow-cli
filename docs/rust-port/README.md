@@ -36,3 +36,5 @@ backend. Ambos CLIs conviven mientras dura la migración.
 | account | `agents.sh`, `memory.sh`, `tabs.sh`, `mail.sh`, `blurb.sh`, `update.sh`, `engine.sh` | `groups/account.md` |
 | shell | `repl.sh`, `remote.sh` | `groups/shell.md` |
 | núcleo | `hiveflow.sh`, `config.sh`, `i18n.sh`, `ui.sh`, `auth.sh`, `hf_api` | `groups/core.md` |
+
+Distribución del binario (releases, instaladores, auto-actualización, npm): [DISTRIBUTION.md](DISTRIBUTION.md).
