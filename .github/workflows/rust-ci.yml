@@ -1,0 +1,71 @@
+name: rust-ci
+
+on:
+  push:
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-ci.yml"
+  pull_request:
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: build + test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: cargo build
+        run: cargo build --locked
+      # On Windows the bash parity tests and `#!/bin/sh` fakes are compiled out
+      # (#[cfg(unix)]); tests/remote_control_smoke.rs runs the core (--version,
+      # config, remote control/stop with the local: relay) with bash hidden.
+      - name: cargo test
+        run: cargo test --locked
+      - name: smoke (release binary)
+        shell: bash
+        run: |
+          cargo build --release --locked
+          ./target/release/hiveflow --version
+
+  windows-arm64:
+    name: build (aarch64-pc-windows-msvc)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: aarch64-pc-windows-msvc
+      # Cross-compiled on x64 (cannot run here). ring needs clang for this target:
+      # the windows-latest image ships LLVM.
+      - name: cargo build --release
+        run: cargo build --release --locked --target aarch64-pc-windows-msvc
