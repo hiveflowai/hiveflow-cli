@@ -1,0 +1,2 @@
+[{"method":"POST","path":"^/api/auth/cli/device/start","body":{"device_code":"dc1","user_code":"ABCD-EFGH","verification_url":"u","interval":1,"expires_in":5}},
+ {"method":"POST","path":"^/api/auth/cli/device/poll","body":{"status":"denied"}}]

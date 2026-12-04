@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# npm falso: `npm audit --json` con 1 crítica y 2 altas
+if [ "$1" = "audit" ]; then
+  echo '{"metadata":{"vulnerabilities":{"critical":1,"high":2}},"vulnerabilities":{"lodash":{"severity":"critical"},"axios":{"severity":"high"},"minimist":{"severity":"moderate"}}}'
+fi

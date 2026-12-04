@@ -1,0 +1,3 @@
+#!/bin/sh
+# npm falso (/install): solo muestra con qué argumentos lo llamó el CLI
+echo "[fake npm] $*"

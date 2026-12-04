@@ -1,0 +1,30 @@
+{
+  "name": "edit_file",
+  "description": "Replace an exact substring in a file. Match is byte-exact (no regex, no glob). By default fails when old_string is absent or appears more than once; pass replace_all=true to replace every occurrence. Pass dry_run=true to print a unified diff without modifying the file. Paths must resolve inside the current working directory; symlinks and non-regular files are rejected. When writing, the original is copied to a timestamped backup directory before the atomic overwrite.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "Target file path, absolute or relative to cwd. Must resolve inside the current working directory."
+      },
+      "old_string": {
+        "type": "string",
+        "description": "Exact substring to replace. Non-empty. Matched byte-by-byte without regex interpretation."
+      },
+      "new_string": {
+        "type": "string",
+        "description": "Replacement text. Empty string is allowed (used for deletion)."
+      },
+      "replace_all": {
+        "type": "boolean",
+        "description": "Replace every occurrence. Default false (requires exactly one match)."
+      },
+      "dry_run": {
+        "type": "boolean",
+        "description": "Print a unified diff of the planned change without writing. Default false."
+      }
+    },
+    "required": ["path", "old_string", "new_string"]
+  }
+}

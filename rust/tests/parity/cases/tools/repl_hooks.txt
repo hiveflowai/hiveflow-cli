@@ -1,0 +1,10 @@
+/hooks
+/hooks add tool_pre bash_exec echo pre
+/hooks add tool_post * echo post
+/hooks add bogus x y
+/hooks list
+/hooks remove tool_pre bash_exec 1
+/hooks remove tool_post * --all
+/hooks remove tool_pre nope 1
+/hooks list
+/exit

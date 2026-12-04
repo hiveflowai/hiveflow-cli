@@ -1,0 +1,1 @@
+[{"method":"GET","path":"^/llms.txt$","body":"# Hiveflow API\n\nGET /api/agents\nPOST /api/flows\n"}]

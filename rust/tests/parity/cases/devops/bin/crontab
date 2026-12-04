@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# crontab falso en $HOME/crontab (sembrado desde $CRONTAB_SEED en el primer -l).
+# La escritura va a un temporal + mv: así `crontab -l | … | crontab -` no se
+# pisa a sí mismo (el crontab real tampoco).
+f="$HOME/crontab"
+if [ "${1:-}" = "-l" ]; then
+  [ ! -e "$f" ] && [ -n "${CRONTAB_SEED:-}" ] && cp "$CRONTAB_SEED" "$f"
+  [ -f "$f" ] && cat "$f" && exit 0
+  echo "crontab: no crontab for test" >&2; exit 1
+fi
+cat > "$f.tmp.$$" && mv "$f.tmp.$$" "$f"

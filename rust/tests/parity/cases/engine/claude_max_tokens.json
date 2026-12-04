@@ -1,0 +1,1 @@
+[{"content":[{"type":"text","text":"cortado"},{"type":"tool_use","id":"toolu_t","name":"write_file","input":{"path":"x"}}],"stop_reason":"max_tokens","usage":{"input_tokens":3,"output_tokens":16384}}]

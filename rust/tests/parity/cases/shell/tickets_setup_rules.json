@@ -1,0 +1,2 @@
+[{"method":"GET","path":"^/api/app-instances\\?appType=kanban$","body":{"instances":[{"_id":"k1","name":"Soporte"},{"id":"k2","name":"Ventas"}]}},
+ {"method":"GET","path":"^/api/app-instances\\?appType=chat$","body":{"instances":[{"_id":"ch1","name":"Inbox"}]}}]

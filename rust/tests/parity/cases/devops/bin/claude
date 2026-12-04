@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Claude Code falso: registra cwd y args; si existe la carpeta out/ de la card c1, deja un archivo y lo anuncia
+{ echo "cwd=$PWD"; for a in "$@"; do printf '%s\n---\n' "$a"; done; } >> "$HOME/claude.args"
+outd="$PWD/.hiveflow/cards/c1/out"
+if [ -d "$outd" ]; then
+  printf '0123456789abcdefghijKLMNO' > "$outd/edit.mp4"
+  echo "Listo, edité el reel."
+  echo "HF_ATTACH: $outd/edit.mp4"
+  echo "HF_ATTACH: /etc/passwd"
+  echo "HF_ATTACH: $outd/no-existe.mp4"
+  echo "RESULT: done | reel editado"
+elif [ -n "${CLAUDE_TOUCH:-}" ] && git rev-parse --abbrev-ref HEAD 2>/dev/null | grep -q '^fix/'; then
+  # /tickets fix completo: dentro del worktree de la rama fix/* "edita" un doc
+  echo "nota del agente" >> "$CLAUDE_TOUCH"
+  echo "Hecho."
+elif [ -n "${CLAUDE_REPLY:-}" ]; then
+  printf '%s\n' "$CLAUDE_REPLY"
+else
+  echo "Sin hallazgos."
+fi

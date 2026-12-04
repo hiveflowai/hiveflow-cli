@@ -1,0 +1,31 @@
+{
+  "name": "web_fetch",
+  "description": "GET an http(s) URL and return its body, optionally converted from HTML to plain text or Markdown. Requires permission (interactive confirm or persisted allowlist). Hard-denies non-http(s) schemes and the cloud metadata service (169.254.169.254) regardless of overrides. Body is truncated to max_bytes (default 200KB). For HTML content with format='text' the body is rendered with lynx/w3m/pandoc when available, otherwise a fallback strip-tags pipeline. Use format='raw' for JSON or pre-rendered text.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "Full http:// or https:// URL. Other schemes are rejected."
+      },
+      "format": {
+        "type": "string",
+        "description": "Output transform: 'text' (default, strip HTML to readable text), 'markdown' (HTML -> Markdown via pandoc when available, falls back to 'text'), 'raw' (body verbatim, useful for JSON/plain text).",
+        "enum": ["text", "markdown", "raw"]
+      },
+      "max_bytes": {
+        "type": "integer",
+        "description": "Maximum body bytes to return after rendering. Defaults to 204800 (200KB). Must be in [1024, 2097152].",
+        "minimum": 1024,
+        "maximum": 2097152
+      },
+      "timeout_seconds": {
+        "type": "integer",
+        "description": "Max seconds for the entire request (DNS + connect + transfer). Default 30, must be in [1, 300].",
+        "minimum": 1,
+        "maximum": 300
+      }
+    },
+    "required": ["url"]
+  }
+}

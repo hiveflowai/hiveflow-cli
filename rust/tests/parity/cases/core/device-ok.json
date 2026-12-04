@@ -1,0 +1,3 @@
+[{"method":"POST","path":"^/api/auth/cli/device/start","body":{"device_code":"dc1","user_code":"ABCD-EFGH","verification_url":"https://app.hiveflow.ai/cli-login?code=ABCD-EFGH","interval":1,"expires_in":5}},
+ {"method":"POST","path":"^/api/auth/cli/device/poll","body":{"status":"approved","token":"hf_dev"}},
+ {"method":"GET","path":"^/api/auth/cli/verify","body":{"email":"x@y.z","name":"Equis"}}]

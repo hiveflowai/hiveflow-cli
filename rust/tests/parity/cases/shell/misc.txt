@@ -1,0 +1,23 @@
+/foo
+/version
+/tools
+/remote
+/remote list
+/remote relay
+/remote relay local:REL
+/remote relay
+/remote sessions
+/remote stop
+/remote status
+/remote logs
+/remote logs run-x
+/remote add
+/remote add n1 local /r
+/remote add n2 bad
+/remote list
+/remote remove n1
+/remote list
+/send
+/send /x
+/clear
+quit

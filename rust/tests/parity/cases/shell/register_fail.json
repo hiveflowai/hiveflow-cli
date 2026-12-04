@@ -1,0 +1,1 @@
+[{"method":"POST","path":"/api/rc/register","status":401,"body":{"message":"invalid token"}}]
