@@ -224,3 +224,15 @@ en npm hasta decidirlo.
   checksum, extracción, copias, PATH, checksum distinto); no en Windows real ni en
   Windows PowerShell 5.1.
 - `install.sh` se probó en macOS arm64 (zsh → `/bin/sh`), no en Linux/dash/busybox.
+
+## Signing (after every release)
+
+The CI has no signing keys, so `rust-release.yml` publishes unsigned binaries. After the
+release is published, run on the Mac mini (Developer ID certificate + YubiKey):
+
+```bash
+installer/sign-release.sh v<version>            # signs Windows (YubiKey) + macOS (Developer ID, notarized), re-uploads
+installer/sign-release.sh v<version> --dry-run  # same, without uploading
+```
+
+It regenerates `SHA256SUMS`, so the installers and `hiveflow update` keep verifying.
