@@ -44,25 +44,16 @@ pub fn join_bg() {
 
 /// `{ …; } > /dev/tty 2>/dev/null || true`
 pub fn tty_write(s: &str) {
-    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open("/dev/tty") {
+    if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(crate::core::sys::TTY) {
         let _ = f.write_all(s.as_bytes());
         let _ = f.flush();
     }
 }
 
 /// `$HOSTNAME`: el del entorno, o el de la máquina (como lo fija bash).
-pub fn hostname() -> String {
-    let h = env("HOSTNAME");
-    if !h.is_empty() { return h; }
-    let mut buf = [0u8; 256];
-    // SAFETY: gethostname escribe como mucho buf.len() bytes.
-    let r = unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
-    if r != 0 { return String::new(); }
-    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    String::from_utf8_lossy(&buf[..n]).to_string()
-}
+pub fn hostname() -> String { crate::core::sys::hostname() }
 
-fn user() -> String { env("USER") }
+fn user() -> String { crate::core::sys::user() }
 fn pwd() -> String { crate::logical_cwd() }
 fn now() -> i64 { chrono::Utc::now().timestamp() }
 
@@ -178,9 +169,9 @@ pub fn run_id(ticket: &str, node: &str) -> String {
 fn exe() -> PathBuf { std::env::current_exe().unwrap_or_else(|_| PathBuf::from("hiveflow")) }
 
 /// Proceso hijo desacoplado del grupo de la terminal (Ctrl+C no lo mata), sin auto-update.
+/// unix: líder de su propio grupo (`process_group(0)`); Windows: grupo nuevo, sin ventana.
 fn detached(cmd: &mut Command) -> &mut Command {
-    use std::os::unix::process::CommandExt;
-    cmd.env("HF_AUTO_UPDATED", "1").process_group(0)
+    crate::core::sys::detach(cmd.env("HF_AUTO_UPDATED", "1"))
 }
 
 /// hf_remote_run <ticket> [nodo]
@@ -340,9 +331,8 @@ pub fn state_dir() -> PathBuf { config::dir().join("rc").join(env_or("HF_RC_SID"
 fn read_trim(p: &Path) -> String { std::fs::read_to_string(p).unwrap_or_default() }
 
 fn pid_alive(pid: &str) -> bool {
-    match pid.trim().parse::<i32>() {
-        // SAFETY: kill(pid, 0) solo comprueba que el proceso existe.
-        Ok(p) if p > 0 => unsafe { libc::kill(p, 0) == 0 },
+    match pid.trim().parse::<u32>() {
+        Ok(p) if p > 0 => crate::core::sys::pid_alive(p),
         _ => false,
     }
 }
@@ -676,10 +666,7 @@ pub fn tcc_watch(root: u32) -> String {
             let short = format!("~/{}", dir.rsplit('/').next().unwrap_or(""));
             if !(cmd.contains(&dir) || cmd.contains(&short)) { continue; }
             if probe_folder(&dir) == "ok" { continue; }
-            if let Ok(p) = pid.parse::<i32>() {
-                // SAFETY: SIGTERM al proceso atorado.
-                unsafe { libc::kill(p, libc::SIGTERM); }
-            }
+            if let Ok(p) = pid.parse::<u32>() { crate::core::sys::terminate(p); }
             permissions_mark(k);
             if !hit.iter().any(|h| h == k) { hit.push(k.to_string()); }
         }
@@ -1008,18 +995,17 @@ pub fn rc_stop(quiet: bool) -> i32 {
     let sdir = state_dir();
     let p = sdir.join("daemon.pid");
     if p.is_file() {
-        if let Ok(pid) = read_trim(&p).trim().parse::<i32>() {
-            // SAFETY: SIGTERM al daemon del espejo.
+        if let Ok(pid) = read_trim(&p).trim().parse::<u32>() {
             if pid > 0 {
-                unsafe { libc::kill(pid, libc::SIGTERM); }
+                // unix: SIGTERM al daemon. Windows: taskkill /T /F (daemon y sus hijos).
+                crate::core::sys::terminate(pid);
                 // Esperar a que el daemon muera (máx. 3 s): si sigue vivo, un latido
                 // en vuelo puede escribir "connected" después de la desconexión.
                 for _ in 0..60 {
-                    // SAFETY: si es hijo nuestro (lanzado desde este REPL), lo
-                    // cosechamos para que no quede zombie; señal 0 solo comprueba
-                    // si el proceso sigue existiendo.
-                    unsafe { libc::waitpid(pid, std::ptr::null_mut(), libc::WNOHANG); }
-                    if unsafe { libc::kill(pid, 0) } != 0 { break; }
+                    // Si es hijo nuestro (lanzado desde este REPL), lo cosechamos
+                    // para que no quede zombie.
+                    crate::core::sys::reap(pid);
+                    if !crate::core::sys::pid_alive(pid) { break; }
                     std::thread::sleep(std::time::Duration::from_millis(50));
                 }
             }
@@ -1149,37 +1135,10 @@ fn spawn_daemon(sid: &str, sdir: &Path) {
 
 // ── Daemon ────────────────────────────────────────────────────
 
-static SIG_W: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
-
-extern "C" fn on_term(_: libc::c_int) {
-    let fd = SIG_W.load(std::sync::atomic::Ordering::Relaxed);
-    if fd >= 0 {
-        let b = 1u8;
-        // SAFETY: write(2) es async-signal-safe.
-        unsafe { libc::write(fd, &b as *const u8 as *const libc::c_void, 1); }
-    }
-}
-
 /// `trap '_hf_relay_disconnect "$sid"; exit 0' INT TERM`
 fn trap_disconnect(sid: &str) {
-    let mut fds = [0i32; 2];
-    // SAFETY: pipe(2) sobre un arreglo de dos enteros.
-    if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 { return; }
-    SIG_W.store(fds[1], std::sync::atomic::Ordering::Relaxed);
-    // SAFETY: instalar un manejador que solo escribe en el pipe.
-    unsafe {
-        libc::signal(libc::SIGTERM, on_term as extern "C" fn(libc::c_int) as libc::sighandler_t);
-        libc::signal(libc::SIGINT, on_term as extern "C" fn(libc::c_int) as libc::sighandler_t);
-    }
     let sid = sid.to_string();
-    let rfd = fds[0];
-    std::thread::spawn(move || {
-        let mut b = [0u8; 1];
-        // SAFETY: lectura bloqueante del extremo de lectura del pipe.
-        unsafe { libc::read(rfd, b.as_mut_ptr() as *mut libc::c_void, 1); }
-        relay_disconnect(&sid);
-        std::process::exit(0);
-    });
+    crate::core::sys::on_terminate(move || relay_disconnect(&sid));
 }
 
 fn count_newlines(p: &Path) -> usize { std::fs::read(p).map(|b| b.iter().filter(|&&c| c == b'\n').count()).unwrap_or(0) }
@@ -1544,7 +1503,9 @@ mod tests {
     }
 
     /// Entorno aislado para las pruebas de TCC (port de tests/test_rc_tcc_permissions.sh).
+    #[cfg(unix)]
     struct TccEnv { _g: std::sync::MutexGuard<'static, ()>, dir: tempfile::TempDir, old: Vec<(String, Option<String>)> }
+    #[cfg(unix)]
     impl TccEnv {
         fn new() -> TccEnv {
             let g = crate::agent::tool_calling::test_env_lock();
@@ -1575,12 +1536,14 @@ mod tests {
         }
         fn home(&self) -> PathBuf { self.dir.path().join("home") }
     }
+    #[cfg(unix)]
     impl Drop for TccEnv {
         fn drop(&mut self) {
             for (k, v) in &self.old { match v { Some(v) => std::env::set_var(k, v), None => std::env::remove_var(k) } }
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn tcc_probe_permissions_hint_and_watch() {
         let e = TccEnv::new();
@@ -1645,6 +1608,7 @@ mod tests {
         assert_eq!(tcc_labels("desktop downloads"), "Desktop, Downloads");
     }
 
+    #[cfg(unix)]
     #[test]
     fn instructions_by_origin() {
         let _e = TccEnv::new();

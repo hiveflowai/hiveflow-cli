@@ -1,4 +1,7 @@
 //! Port of tests/test_agent_tabs_cli.sh (hiveflow feed / ideas / goals / proactive).
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 #[path = "account_util.rs"]
 mod util;
 use util::*;

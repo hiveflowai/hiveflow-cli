@@ -3,6 +3,10 @@
 [![npm version](https://img.shields.io/npm/v/@hiveflow/cli.svg)](https://www.npmjs.com/package/@hiveflow/cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![GitHub issues](https://img.shields.io/github/issues/hiveflowai/hiveflow-cli.svg)](https://github.com/hiveflowai/hiveflow-cli/issues)
+[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](rust/)
+[![rust-ci](https://github.com/hiveflowai/hiveflow-cli/actions/workflows/rust-ci.yml/badge.svg)](https://github.com/hiveflowai/hiveflow-cli/actions/workflows/rust-ci.yml)
+
+> **Hiveflow CLI 2.0 is written in Rust.** One self-contained binary for macOS, Linux and Windows (x86_64 and ARM64): no bash, jq or curl required, starts in ~4 ms instead of ~45 ms, and updates itself. Same commands, same output, same `~/.config/hiveflow` config as the 1.x bash CLI — verified case by case with a bash ↔ Rust parity suite (306 cases) on macOS, Raspberry Pi and Jetson. The bash CLI stays in the repo as a fallback.
 
 A single entry point for **your entire AI coding stack**. Three powerful layers:
 
@@ -39,24 +43,37 @@ The CLI is your on-ramp to the [Hiveflow platform](https://hiveflow.ai): visual 
 
 ## Installation
 
-One line (no npm or git required):
+macOS and Linux (no npm, git or Rust toolchain required):
 
 ```bash
 curl -fsSL https://hiveflow.ai/install.sh | bash
 hiveflow      # or the shortcuts: hive · hf · flow
 ```
 
-With npm:
+It downloads the binary for your platform from [GitHub Releases](https://github.com/hiveflowai/hiveflow-cli/releases), checks its SHA-256 and installs it in `~/.local/bin`. If there is no binary for your platform it falls back to the bash CLI.
+
+Windows (PowerShell):
+
+```powershell
+irm https://hiveflow.ai/install.ps1 | iex
+```
+
+Installs `hiveflow.exe` in `%LOCALAPPDATA%\hiveflow\bin` and adds it to your user PATH. Git Bash is optional: it is only used to run shell commands from the agent (otherwise PowerShell) and by the swarm engine.
+
+Update at any time with `hiveflow update` (the binary also checks for new releases on its own; opt out with `HIVEFLOW_NO_AUTO_UPDATE=1`).
+
+With npm (bash CLI 1.x for now):
 
 ```bash
 npm install -g @hiveflow/cli
 ```
 
-Or from the repo (development):
+Or from source:
 
 ```bash
 git clone https://github.com/hiveflowai/hiveflow-cli.git
-cd hiveflow-cli && ./install.sh
+cd hiveflow-cli/rust && cargo build --release   # → rust/target/release/hiveflow
+# bash CLI (development): cd hiveflow-cli && ./install.sh
 ```
 
 First run: welcome + Hiveflow account connection. **Subscription** login works like Claude Code's: it shows a code, opens the browser at `app.hiveflow.ai/cli-login`, you authorize and the CLI receives its credential on its own (no browser: it gives you the URL and the code so you can do it from any device). You can also paste an **API key** `hf_...` from your profile.
@@ -201,8 +218,15 @@ Also from your shell: `hiveflow agents`, `hiveflow agents <name>`. Attachment na
 
 ## Architecture
 
+The Rust binary (`rust/`) is a faithful port of the bash CLI: every module of `lib/` has its counterpart in `rust/src/`, and the bundled resources (skills, helpers) are embedded in the binary. Port strategy, endpoint map and per-module checklist: [`docs/rust-port/`](docs/rust-port/README.md); releases and installers: [`docs/rust-port/DISTRIBUTION.md`](docs/rust-port/DISTRIBUTION.md).
+
 ```
 hiveflow-cli/
+├── rust/                # Hiveflow CLI 2.x — the Rust binary
+│   ├── src/core/        #   config, auth, api, REPL, router, remote control, update…
+│   ├── src/agent/       #   native agentic engine + tools
+│   └── tests/           #   unit/integration tests + bash ↔ Rust parity suite
+├── installer/           # install.sh (macOS/Linux) · install.ps1 (Windows)
 ├── hiveflow.sh          # entry: welcome, auth, REPL, subcommands
 ├── lib/core/            # UI, config, auth, tools, router, llm, agent, repl,
 │                        # tickets, intake, eval, deploy, review, loop, remote
@@ -247,9 +271,14 @@ hiveflow tickets watch
 ## Tests
 
 ```bash
-npm test        # 52 suites (full agentic engine + hiveflow shim, offline with mocks)
+cd rust && cargo test                              # Rust: unit + integration (Linux, macOS, Windows in CI)
+HF_RUST_BIN=$PWD/target/debug/hiveflow \
+  bash tests/parity/cases/core.sh                  # bash ↔ Rust parity (also engine, account, devops, shell, tools)
+npm test                                           # bash CLI: 52 suites, offline with mocks
 ```
 
 ## Requirements
 
-`bash`, `jq`, `curl` · The AI CLIs install from the REPL (`/install all`) · The native agent only needs an API key (`/llm`).
+**Rust binary (2.x):** nothing — macOS 11+, Linux (static musl build, any distro, x86_64/ARM64) or Windows 10+. Optional: Git Bash on Windows, bash 4+ for the swarm engine.
+**Bash CLI (1.x):** `bash`, `jq` ≥ 1.7, `curl`.
+The AI CLIs install from the REPL (`/install all`) · The native agent only needs an API key (`/llm`).

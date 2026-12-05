@@ -1,10 +1,11 @@
 [package]
 name = "hiveflow"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 description = "Hiveflow CLI (Rust port of hiveflow.sh)"
 license = "UNLICENSED"
 publish = false
+build = "build.rs"
 
 [[bin]]
 name = "hiveflow"
@@ -36,9 +37,24 @@ serde_yaml = "0.9"
 url = "2"
 html2text = "0.12"
 tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
-libc = "0.2"
-ctrlc = "3"
 wait-timeout = "0.2"
+# Recursos embebidos (lib/) y binarios de las releases (.tar.gz / .zip)
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[build-dependencies]
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+sha2 = "0.10"
+hex = "0.4"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+ctrlc = "3"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Console"] }
 
 [dev-dependencies]
 assert_cmd = "2"

@@ -167,11 +167,7 @@ pub fn tab_in_session(cmd: &str, id: &str, words: &[String]) -> i32 {
 }
 
 fn open_url(u: &str) {
-    for c in ["open", "xdg-open"] {
-        if which::which(c).is_ok() {
-            if std::process::Command::new(c).arg(u).status().map(|s| s.success()).unwrap_or(false) { return; }
-        }
-    }
+    if crate::core::sys::open_url(u) { return; }
     println!("  {u}");
 }
 

@@ -33,8 +33,17 @@ pub fn tool_desc(tool: &str) -> String {
     }
 }
 
-/// hf_tool_install_cmd
+/// hf_tool_install_cmd (en Windows: comandos de PowerShell; ver `tool_install`).
 pub fn tool_install_cmd(tool: &str) -> &'static str {
+    if cfg!(windows) {
+        return match tool {
+            "claude" => "irm https://claude.ai/install.ps1 | iex",
+            "gemini" => "npm install -g @google/gemini-cli",
+            "codex" => "npm install -g @openai/codex",
+            "aider" => "python -m pip install --user aider-install; if ($?) { aider-install }",
+            _ => "",
+        };
+    }
     match tool {
         "claude" => "curl -fsSL https://claude.ai/install.sh | sh",
         "gemini" => "npm install -g @google/gemini-cli",
@@ -107,7 +116,9 @@ pub fn tool_install(target: &str) -> i32 {
             continue;
         }
         ui::info(&crate::tr!("Installing {} ...", "Instalando {} ..."; tl));
-        let ok = Command::new("bash").arg("-c").arg(tool_install_cmd(tl)).status().map(|s| s.success()).unwrap_or(false);
+        // Windows: los instaladores son de PowerShell (no hace falta bash).
+        let mut c = if cfg!(windows) { crate::core::shell::powershell_command(tool_install_cmd(tl)) } else { let mut c = Command::new("bash"); c.arg("-c").arg(tool_install_cmd(tl)); c };
+        let ok = c.status().map(|s| s.success()).unwrap_or(false);
         if ok {
             ui::ok(&crate::tr!("{} installed.", "{} instalado."; tl));
         } else {
@@ -124,7 +135,7 @@ pub fn tools_health() {
             println!("  [{tl}] {}{}{}", ui::RED, t("not installed", "no instalado"), ui::RESET);
             continue;
         }
-        let v = Command::new(tool_bin(tl).unwrap()).arg("--version").stderr(Stdio::null()).stdin(Stdio::null()).output()
+        let v = crate::core::shell::cmd(tool_bin(tl).unwrap()).arg("--version").stderr(Stdio::null()).stdin(Stdio::null()).output()
             .map(|o| String::from_utf8_lossy(&o.stdout).lines().next().unwrap_or("").to_string()).unwrap_or_default();
         if !v.is_empty() {
             println!("  [{tl}] {}OK{} ({v})", ui::GREEN, ui::RESET);
@@ -146,6 +157,32 @@ pub fn tool_cmd(tool: &str, prompt: &str, mode: &str) -> Option<String> {
     let escaped = prompt.replace('\'', "'\\''");
     let cmd = str_replace(template, "{PROMPT}", &escaped);
     Some(str_replace(&cmd, "{OPTIONS}", flags))
+}
+
+/// La misma línea que `tool_cmd`, como argv (sin shell): la plantilla se parte
+/// en palabras y `{PROMPT}` pasa a ser UN argumento intacto; `{OPTIONS}` se parte
+/// en sus flags. Lo usa Windows, donde no hay bash para interpretar la línea.
+pub fn tool_argv(tool: &str, prompt: &str, mode: &str) -> Option<Vec<String>> {
+    let template = tool_template(tool);
+    if template.is_empty() { return None; }
+    let words = shell_words::split(template).ok()?;
+    let mut argv = vec![];
+    for w in words {
+        match w.as_str() {
+            "{PROMPT}" => argv.push(prompt.to_string()),
+            "{OPTIONS}" => argv.extend(tool_flags(tool, mode).split_whitespace().map(String::from)),
+            _ => argv.push(w),
+        }
+    }
+    Some(argv)
+}
+
+/// Proceso para correr el CLI sin shell: el binario se resuelve con `which`
+/// (en Windows, el `.cmd`/`.exe` que instala npm) y recibe el prompt como argumento.
+pub fn tool_command(tool: &str, prompt: &str, mode: &str) -> Option<Command> {
+    let argv = tool_argv(tool, prompt, mode)?;
+    let (bin, args) = argv.split_first()?;
+    Some(crate::core::shell::command_with_args(crate::core::shell::program(bin), args))
 }
 
 /// Resultado de un proceso con timeout: (rc, stdout). rc=124 si se mató por timeout
@@ -201,6 +238,9 @@ pub fn run_tool(tool: &str, prompt: &str, mode: &str, cwd: Option<&Path>, timeou
         if mode != "safe" { c.arg("--yes"); }
         c.arg(prompt);
         c
+    } else if cfg!(windows) {
+        // Sin bash: el CLI se lanza directo (sin plantilla → no hace nada, como `bash -c ""`).
+        match tool_command(tool, prompt, mode) { Some(c) => c, None => return (0, String::new()) }
     } else {
         // bash: `$(hf_tool_cmd …)` vacío si no hay plantilla → `bash -c ""` (no hace nada)
         let line = tool_cmd(tool, prompt, mode).unwrap_or_default();
@@ -232,6 +272,7 @@ mod tests {
         assert_eq!(tool_cmd("aider", "x", "safe").unwrap(), "aider --yes-always --message 'x' ");
         assert!(tool_cmd("native", "x", "auto").is_none());
     }
+    #[cfg(unix)]
     #[test]
     fn tool_cmd_prompt_intact() {
         // test_literal_replace.sh: el motor recibe el prompt sin cambios
@@ -246,11 +287,21 @@ mod tests {
         }
     }
     #[test]
+    fn argv_matches_shell_line() {
+        let tricky = "a 'b' \"c\" $HOME\nline2 & `id`";
+        assert_eq!(tool_argv("claude", tricky, "auto").unwrap(), vec!["claude", "-p", tricky, "--dangerously-skip-permissions"]);
+        assert_eq!(tool_argv("codex", "x", "safe").unwrap(), vec!["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "x"]);
+        assert_eq!(tool_argv("gemini", "x", "auto").unwrap(), vec!["gemini", "-y", "-p", "x"]);
+        assert_eq!(tool_argv("aider", "x", "safe").unwrap(), vec!["aider", "--yes-always", "--message", "x"]);
+        assert!(tool_argv("native", "x", "auto").is_none());
+    }
+    #[test]
     fn flags() {
         assert_eq!(tool_flags("claude", "safe"), "");
         assert_eq!(tool_flags("gemini", "auto"), "-y");
         assert_eq!(tool_flags("aider", "auto"), "");
     }
+    #[cfg(unix)]
     #[test]
     fn timeout_kills() {
         let mut c = Command::new("bash");

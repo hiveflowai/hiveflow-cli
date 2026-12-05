@@ -29,8 +29,13 @@ pub fn handler(input: &Value) -> ToolOutput {
     }
 
     let live = std::env::var("CODER_TOOL_LIVE_STREAM").map(|v| v == "1").unwrap_or(false);
-    let mut c = std::process::Command::new("bash");
-    c.arg("-c").arg(&cmd);
+    // Windows sin Git Bash: PowerShell (y se le avisa al modelo en la salida).
+    use crate::core::shell::{self, Fallback};
+    let c = match shell::command(&cmd, Fallback::PowerShell, "bash_exec") {
+        Ok(c) => c,
+        Err(e) => { err.push_str(&format!("bash_exec: {e}\n")); return ToolOutput { stdout: String::new(), rc: 1, stderr: err }; }
+    };
+    let ps = shell::uses_powershell(Fallback::PowerShell);
     let r = match run_with_watchdog(c, num(&timeout) as u64, num(&grace).min(u64::MAX as u128) as u64, live) {
         Ok(r) => r,
         Err(_) => { err.push_str("bash_exec: cannot create stdout tmpfile\n"); return ToolOutput { stdout: String::new(), rc: 1, stderr: err }; }
@@ -39,6 +44,7 @@ pub fn handler(input: &Value) -> ToolOutput {
     let so = truncate_bytes(r.stdout, max);
     let se = truncate_bytes(r.stderr, max);
     let mut out = format!("bash_exec: exit={} timed_out={} duration={}s\n", r.exit, r.timed_out, r.duration);
+    if ps { out.push_str("bash_exec: note: bash is not installed on this Windows machine; the command ran with PowerShell\n"); }
     emit_section(&mut out, "stdout", &so);
     emit_section(&mut out, "stderr", &se);
     ToolOutput { stdout: out, rc: 0, stderr: err }
@@ -46,6 +52,6 @@ pub fn handler(input: &Value) -> ToolOutput {
 
 pub fn register() { reg("bash_exec", definition(), Arc::new(handler)); }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests/bash_exec.rs"]
 mod tests;

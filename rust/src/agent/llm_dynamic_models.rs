@@ -159,7 +159,7 @@ pub fn fetch_gemini_models(api_key: &str) -> Result<Vec<String>, i32> {
     Ok(all)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     //! Port de tests/test_dynamic_models.sh: mismo curl falso (script bash) vía
     //! CODER_DYNAMIC_MODELS_CURL_BIN, cuerpos por env CODER_TEST_MOCK_*.

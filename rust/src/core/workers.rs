@@ -690,8 +690,11 @@ pub fn agent_card(name: &str, card: &Value) -> String {
             printed.push(out);
             return printed.join("\n") + "\n";
         }
-        cmd = Command::new(tools::tool_bin("claude").unwrap());
-        cmd.arg("-p").arg(&prompt).args(tools::tool_flags("claude", "auto").split_whitespace()).args(["--output-format", "text"]);
+        let mut argv = vec!["-p".to_string(), prompt.clone()];
+        argv.extend(tools::tool_flags("claude", "auto").split_whitespace().map(String::from));
+        argv.extend(["--output-format".to_string(), "text".to_string()]);
+        // Windows: claude.cmd/.exe resuelto con which (en unix, igual que Command::new("claude")).
+        cmd = crate::core::shell::command_with_args(crate::core::shell::program(tools::tool_bin("claude").unwrap()), &argv);
         cmd.current_dir(&cwd);
     } else {
         cmd = Command::new(std::env::current_exe().unwrap_or_else(|_| "hiveflow".into()));

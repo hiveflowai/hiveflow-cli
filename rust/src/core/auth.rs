@@ -230,21 +230,17 @@ pub fn device_flow() -> bool {
 }
 
 pub fn hostname_short() -> String {
-    std::process::Command::new("hostname").arg("-s").output().ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty()).unwrap_or_else(|| "terminal".into())
+    // Windows: `hostname -s` no existe (hostname.exe no acepta opciones).
+    let h = if cfg!(windows) {
+        crate::core::sys::hostname().split('.').next().unwrap_or("").to_string()
+    } else {
+        std::process::Command::new("hostname").arg("-s").output().ok()
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+    };
+    if h.is_empty() { "terminal".into() } else { h }
 }
 
-pub fn open_browser(url: &str) -> bool {
-    for cmd in ["open", "xdg-open"] {
-        if which::which(cmd).is_ok() {
-            if let Ok(s) = std::process::Command::new(cmd).arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status() {
-                if s.success() { return true; }
-            }
-        }
-    }
-    false
-}
+pub fn open_browser(url: &str) -> bool { crate::core::sys::open_url(url) }
 
 pub fn logout() {
     config::del(".auth");

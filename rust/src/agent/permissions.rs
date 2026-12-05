@@ -356,6 +356,6 @@ pub fn cli(args: &[String]) -> i32 {
     rc
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tools/tests/permissions.rs"]
 mod tests;

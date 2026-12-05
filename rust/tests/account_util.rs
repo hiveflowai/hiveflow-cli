@@ -48,7 +48,7 @@ impl Env {
                 .arg(&port).arg(env.dir.path().join("requests.jsonl"))
                 .stdout(Stdio::null()).stderr(Stdio::null()).spawn().expect("python3");
             env.server = Some(child);
-            for _ in 0..100 {
+            for _ in 0..600 {
                 if std::fs::read_to_string(&port).map(|s| !s.is_empty()).unwrap_or(false) { break; }
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }

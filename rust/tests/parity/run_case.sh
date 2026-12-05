@@ -13,10 +13,16 @@ repo="$(cd "$here/../../.." && pwd)"
 name="$1" rules="$2" cfg="$3"; shift 3; [ "${1:-}" = "--" ] && shift
 out="${PARITY_OUT:-${TMPDIR:-/tmp}/hf-parity}/$name"; rm -rf "$out"; mkdir -p "$out"
 rust_bin="${HF_RUST_BIN:-$repo/rust/target/debug/hiveflow}"
+# [-] Versiones distintas a propósito: bash sigue en 1.x (paquete npm) y el binario de
+# Rust es la distribución 2.x (versión de Cargo). Cada salida cambia la suya por <VERSION>.
+bash_ver="$(sed -n 's/^HIVEFLOW_VERSION="\(.*\)"$/\1/p' "$repo/hiveflow.sh" | head -1)"
+rust_ver="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$repo/rust/Cargo.toml" | head -1)"
 strip() { sed -E $'s/\x1b\\[[0-9;?]*[a-zA-Z]//g; s/\x1b\\]8;;[^\x1b]*\x1b\\\\//g'; }
 run_one() { # impl cmd...
   local impl="$1"; shift
   local d="$out/$impl"; mkdir -p "$d/home" "$d/cfg"
+  local ver="$bash_ver"; [ "$impl" = rust ] && ver="$rust_ver"
+  local vre="${ver//./\\.}"
   if [ "$cfg" != "-" ]; then cp "$cfg" "$d/cfg/config.json"; else echo '{}' > "$d/cfg/config.json"; fi
   python3 "$here/mock_backend.py" --log "$d/requests.jsonl" ${rules:+$( [ "$rules" != "-" ] && echo --rules "$rules")} --port-file "$d/port" >/dev/null 2>&1 &
   local pid=$!; for _ in $(seq 50); do [ -s "$d/port" ] && break; sleep 0.05; done
@@ -37,8 +43,8 @@ PY
       PATH="${FAKE_BIN:+$FAKE_BIN:}$here/nobrowser:$PATH" env ${PARITY_ENV:-} \
       "$@" <"$stdin" >"$d/stdout.raw" 2>"$d/stderr.raw" ); echo $? > "$d/rc"
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-  strip <"$d/stdout.raw" | sed "s/127.0.0.1:$port/127.0.0.1:PORT/g; s#$d#<DIR>#g" >"$d/stdout"
-  strip <"$d/stderr.raw" | sed "s/127.0.0.1:$port/127.0.0.1:PORT/g; s#$d#<DIR>#g" >"$d/stderr"
+  strip <"$d/stdout.raw" | sed "s/127.0.0.1:$port/127.0.0.1:PORT/g; s#$d#<DIR>#g; s/hiveflow $vre/hiveflow <VERSION>/g; s/v$vre/v<VERSION>/g" >"$d/stdout"
+  strip <"$d/stderr.raw" | sed "s/127.0.0.1:$port/127.0.0.1:PORT/g; s#$d#<DIR>#g; s/hiveflow $vre/hiveflow <VERSION>/g; s/v$vre/v<VERSION>/g" >"$d/stderr"
   sed "s/127.0.0.1:$port/127.0.0.1:PORT/g" "$d/cfg/config.json" >"$d/config"
   python3 -c "import json,sys;[print(json.dumps({k:v for k,v in json.loads(l).items()},sort_keys=True)) for l in open(sys.argv[1])]" "$d/requests.jsonl" >"$d/requests"
 }
