@@ -268,6 +268,28 @@ hiveflow tickets watch
 
 `--yes` auto-approves mutating tools (equivalent to `/mode auto`). Without it, in `safe`, every `bash_exec`/`write_file` asks for confirmation or consults the `/permissions` allowlist.
 
+## Telemetry
+
+The CLI sends anonymous usage stats to help us see which commands are used and which fail. A one-time notice is printed (stderr) the first time.
+
+**What is sent** (events `cli_installed` once and `cli_command_run` per command): the subcommand **name** only (`agent`, `deploy`, `repl`…; anything else is `unknown`), exit code, duration in ms, OS, architecture and CLI version. If the API returned your Hiveflow user id at login it is used as the id; otherwise a random anonymous id stored in `~/.config/hiveflow/config.json` (`.telemetry.anonymous_id`).
+
+**Never sent:** arguments, prompts, file names or contents, paths, environment variables, tokens or API keys.
+
+It never slows a command down: the stats go out in the background after the command ends, with a 2-second limit. Development builds (`cargo build`, a git checkout of the bash CLI) send nothing.
+
+**Turn it off** (any of these):
+
+```bash
+hiveflow telemetry off        # saved in the config (.telemetry.enabled = false); `on` / `status`
+export HIVEFLOW_TELEMETRY=0
+export DO_NOT_TRACK=1
+```
+
+See exactly what would be sent, without sending it: `HIVEFLOW_TELEMETRY_DEBUG=1 hiveflow --version`.
+
+Crash reports (Rust panics) go to Sentry only if the binary was built with, or run with, `HIVEFLOW_SENTRY_DSN`; without it nothing is reported. Secrets are scrubbed from the panic message.
+
 ## Tests
 
 ```bash

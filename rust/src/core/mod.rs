@@ -23,6 +23,7 @@ pub mod router;
 pub mod shell;
 pub mod sys;
 pub mod tabs;
+pub mod telemetry;
 pub mod tickets;
 pub mod tools;
 pub mod ui;
