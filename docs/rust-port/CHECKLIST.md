@@ -101,10 +101,11 @@ No queda ninguna fila `[ ]`.
 - `/tickets setup` lista tableros e inboxes (bash no, ver hallazgos).
 
 **account** ([account.md](groups/account.md))
-- `hiveflow update` y el auto-update avisan pero no instalan: `apply()` es un TODO (rc 1, "Self-update is not available yet…").
+- `hiveflow update` y el auto-update: en el binario standalone (canal `binary`) bajan la release de GitHub, verifican `SHA256SUMS` y reemplazan el ejecutable (ver [DISTRIBUTION.md](DISTRIBUTION.md)); desde un clon git, npm o `~/.hiveflow/cli` avisan pero no instalan (rc 1, "Self-update is not available yet…").
+- `--version` / banner: el binario es la versión de Cargo (2.x), bash sigue en 1.x; la paridad normaliza cada una a `<VERSION>`.
 - `swarm`: corre en un bash 4+ aparte con un shim que carga los mismos módulos (exit 197 si uno no carga).
 - `/open N` en `/agents <nombre>` funciona (en bash siempre decía "No attachment N").
-- Ganchos solo para pruebas: `HF_MAIL_TTY`, `HF_BLURB_DEVS`, `HF_NPM_REGISTRY`, `HF_AGENTS_POLL_SECS`, `HIVEFLOW_BASH`.
+- Ganchos solo para pruebas: `HF_MAIL_TTY`, `HF_BLURB_DEVS`, `HF_NPM_REGISTRY`, `HF_RELEASES_URL`, `HIVEFLOW_RELEASES_BASE`, `HF_AGENTS_POLL_SECS`, `HIVEFLOW_BASH`.
 - No se replica el `echo -e` sobre textos del backend (`\n` literal).
 - `bg_check` del updater en un hilo (si el proceso termina antes, se repite en la próxima apertura).
 

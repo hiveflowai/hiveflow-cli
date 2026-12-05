@@ -6,10 +6,13 @@
 use serde_json::{Map, Value};
 use std::path::PathBuf;
 
+/// `<home>/.config/hiveflow` en todas las plataformas (en Windows también: la app
+/// de escritorio lo lee ahí). `dirs::home_dir()` = $HOME en unix y el perfil del
+/// usuario (%USERPROFILE%) en Windows.
 pub fn dir() -> PathBuf {
     match std::env::var("HF_CONFIG_DIR").or_else(|_| std::env::var("HIVEFLOW_CONFIG_DIR")) {
         Ok(d) if !d.is_empty() => PathBuf::from(d),
-        _ => dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".config/hiveflow"),
+        _ => dirs::home_dir().unwrap_or_else(|| PathBuf::from(".")).join(".config").join("hiveflow"),
     }
 }
 
@@ -30,13 +33,7 @@ pub fn init() {
     }
 }
 
-fn set_private(p: &std::path::Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o600));
-    }
-}
+fn set_private(p: &std::path::Path) { crate::core::sys::set_mode(p, 0o600) }
 
 pub fn load() -> Value {
     std::fs::read_to_string(file())

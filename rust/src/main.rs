@@ -16,18 +16,14 @@ pub fn not_implemented(what: &str) -> i32 {
     2
 }
 
-/// Raíz de recursos (skills builtin, docs): HIVEFLOW_ROOT, o la carpeta con `lib/`
-/// junto al ejecutable o un nivel arriba (layout del repo: rust/target/release/hiveflow).
+/// Raíz de recursos (skills builtin, módulos bash del puente swarm): HIVEFLOW_ROOT,
+/// la carpeta con `lib/` junto al ejecutable o hasta 5 niveles arriba (layout del repo:
+/// rust/target/release/hiveflow) o, en el binario standalone, los recursos embebidos
+/// extraídos a `~/.config/hiveflow/runtime/` (ver core::resources).
 pub fn resource_root() -> std::path::PathBuf {
     if let Ok(r) = std::env::var("HIVEFLOW_ROOT") { if !r.is_empty() { return r.into(); } }
-    let exe = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
-    if let Some(mut d) = exe.and_then(|p| p.parent().map(|p| p.to_path_buf())) {
-        for _ in 0..5 {
-            if d.join("lib/skills").is_dir() { return d; }
-            if !d.pop() { break; }
-        }
-    }
-    std::path::PathBuf::from(".")
+    if let Some(d) = core::resources::disk_root() { return d; }
+    core::resources::embedded_root().unwrap_or_else(|| std::path::PathBuf::from("."))
 }
 
 /// Directorio actual como lo da `pwd` en bash (ruta lógica: respeta symlinks
@@ -114,11 +110,25 @@ fn agent_cmd(mut args: Vec<String>) -> i32 {
     if plan { core::agent::plan(&prompt) } else { core::agent::run(&prompt) }
 }
 
+/// Windows: el CLI (como el de bash) lee `$HOME` en muchos lugares; si no está
+/// definida se toma el perfil del usuario. También activa los colores ANSI de la consola.
+fn platform_init() {
+    #[cfg(windows)]
+    {
+        if std::env::var_os("HOME").map(|h| h.is_empty()).unwrap_or(true) {
+            if let Some(h) = dirs::home_dir() { std::env::set_var("HOME", h); }
+        }
+        let _ = crossterm::ansi_support::supports_ansi();
+    }
+}
+
 fn main() {
+    platform_init();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     std::env::set_var("HIVEFLOW_ROOT", resource_root());
     config::init();
     i18n::init();
+    core::update::startup_cleanup();
 
     let first = argv.first().map(String::as_str).unwrap_or("");
     match first {

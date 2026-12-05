@@ -3,6 +3,9 @@
 //! Portan los casos de tests/test_modo_agentico_interactivo.sh,
 //! tests/test_sessions_integration.sh y el uso de `hiveflow agent` (one-shot,
 //! --json, --plan, --session) de tests/test_hiveflow_agent.sh.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};

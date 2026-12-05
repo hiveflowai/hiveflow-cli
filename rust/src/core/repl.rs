@@ -655,16 +655,7 @@ struct Keys { tty: bool }
 impl Keys {
     fn byte(&self, timeout_ms: Option<i32>) -> Option<u8> {
         if self.tty {
-            if let Some(ms) = timeout_ms {
-                let mut fds = libc::pollfd { fd: 0, events: libc::POLLIN, revents: 0 };
-                // SAFETY: poll sobre el fd 0 con una estructura válida.
-                let n = unsafe { libc::poll(&mut fds, 1, ms) };
-                if n <= 0 { return None; }
-            }
-            let mut b = [0u8; 1];
-            // SAFETY: lectura de 1 byte al búfer local.
-            let n = unsafe { libc::read(0, b.as_mut_ptr() as *mut libc::c_void, 1) };
-            if n == 1 { Some(b[0]) } else { None }
+            crate::core::sys::tty_read_byte(timeout_ms)
         } else {
             let mut b = [0u8; 1];
             match std::io::stdin().read(&mut b) { Ok(1) => Some(b[0]), _ => None }
@@ -1161,22 +1152,36 @@ pub fn run_request_inner(prompt: &str) -> i32 {
     chrome("");
     let mut scrub = String::new();
     let exported = agent::exported_env();
+    let mut unset: Vec<String> = exported.clone();
     if !exported.is_empty() { scrub = format!("unset {};", exported.join(" ")); }
     if tool == "claude" && env("HIVEFLOW_CLAUDE_ENV_KEY") != "1" {
         scrub = format!("{scrub} unset ANTHROPIC_API_KEY ANTHROPIC_MESSAGES_URL;");
+        unset.extend(["ANTHROPIC_API_KEY".to_string(), "ANTHROPIC_MESSAGES_URL".to_string()]);
     }
     let script = format!("( {scrub} {cmd} )");
+    // unix: la línea por bash, como siempre. Windows: el CLI directo (sin bash).
+    let process = |merge_stderr: bool| -> Option<std::process::Command> {
+        if cfg!(windows) {
+            let mut c = tools::tool_command(&tool, &run_prompt, &mode)?;
+            for k in &unset { c.env_remove(k); }
+            Some(c)
+        } else {
+            let mut c = std::process::Command::new("bash");
+            c.arg("-c").arg(if merge_stderr { format!("{script} 2>&1") } else { script.clone() });
+            Some(c)
+        }
+    };
     let rc;
     let out_tty = std::io::stdout().is_terminal();
     if out_tty && !env_set("HIVEFLOW_NO_SPINNER") {
         if remote::mirror_active() { remote::bg(|| remote::rc_activity(true)); }
-        let (code, raw) = run_with_spinner(&script, &tool);
+        let (code, raw) = run_with_spinner(process(false), &tool);
         rc = code;
         print!("{raw}");
         let _ = std::io::stdout().flush();
         record_exchange(prompt, &raw, &tool);
     } else {
-        let (code, raw) = run_tee(&script);
+        let (code, raw) = run_tee(process(true));
         rc = code;
         record_exchange(prompt, &raw, &tool);
     }
@@ -1203,40 +1208,57 @@ fn record_exchange(prompt: &str, raw: &str, tool: &str) {
 }
 
 /// `eval "( … )" 2>&1 | tee archivo`: la salida se ve en vivo y además se captura.
-fn run_tee(script: &str) -> (i32, String) {
-    use std::process::{Command, Stdio};
-    let mut child = match Command::new("bash").arg("-c").arg(format!("{script} 2>&1")).stdout(Stdio::piped()).spawn() {
+/// unix: el `2>&1` va en el script de bash. Windows: stdout y stderr al mismo pipe.
+fn run_tee(cmd: Option<std::process::Command>) -> (i32, String) {
+    use std::process::Stdio;
+    let Some(mut cmd) = cmd else { return (127, String::new()) };
+    if cfg!(windows) {
+        let Ok((r, w)) = std::io::pipe() else { return (127, String::new()) };
+        let Ok(w2) = w.try_clone() else { return (127, String::new()) };
+        cmd.stdout(w).stderr(w2);
+        let child = cmd.spawn();
+        drop(cmd); // cierra nuestras copias del extremo de escritura: EOF al morir el hijo
+        let Ok(mut child) = child else { return (127, String::new()) };
+        let buf = tee_to_stdout(r);
+        let rc = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
+        return (rc, String::from_utf8_lossy(&buf).to_string());
+    }
+    let mut child = match cmd.stdout(Stdio::piped()).spawn() {
         Ok(c) => c,
         Err(_) => return (127, String::new()),
     };
-    let mut buf = Vec::new();
-    if let Some(mut so) = child.stdout.take() {
-        let mut chunk = [0u8; 8192];
-        let mut out = std::io::stdout();
-        loop {
-            match so.read(&mut chunk) {
-                Ok(0) | Err(_) => break,
-                Ok(n) => { let _ = out.write_all(&chunk[..n]); let _ = out.flush(); buf.extend_from_slice(&chunk[..n]); }
-            }
-        }
-    }
+    let buf = match child.stdout.take() { Some(so) => tee_to_stdout(so), None => Vec::new() };
     let rc = child.wait().ok().and_then(|s| s.code()).unwrap_or(1);
     (rc, String::from_utf8_lossy(&buf).to_string())
 }
 
+/// Copia `r` a stdout en vivo y devuelve todo lo leído.
+fn tee_to_stdout(mut r: impl Read) -> Vec<u8> {
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let mut out = std::io::stdout();
+    loop {
+        match r.read(&mut chunk) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => { let _ = out.write_all(&chunk[..n]); let _ = out.flush(); buf.extend_from_slice(&chunk[..n]); }
+        }
+    }
+    buf
+}
+
 /// Spinner mientras el CLI trabaja (solo TTY): la salida va a un archivo y se muestra al final.
-fn run_with_spinner(script: &str, tool: &str) -> (i32, String) {
-    use std::process::{Command, Stdio};
+fn run_with_spinner(cmd: Option<std::process::Command>, tool: &str) -> (i32, String) {
+    use std::process::Stdio;
+    let Some(mut cmd) = cmd else { return (127, String::new()) };
     let Ok(tmp) = tempfile::NamedTempFile::new() else { return (1, String::new()) };
     let (Ok(o), Ok(e)) = (tmp.reopen(), tmp.reopen()) else { return (1, String::new()) };
     let label = tr2(&format!("{tool} is working… (esc/ctrl+c to cancel)"), &format!("{tool} está trabajando… (esc/ctrl+c para cancelar)"));
-    let mut child = match Command::new("bash").arg("-c").arg(script).stdout(Stdio::from(o)).stderr(Stdio::from(e)).spawn() {
+    let mut child = match cmd.stdout(Stdio::from(o)).stderr(Stdio::from(e)).spawn() {
         Ok(c) => c,
         Err(_) => return (127, String::new()),
     };
     // Ctrl+C mata al CLI (mismo grupo de procesos) y no al REPL, como el trap de bash.
-    // SAFETY: cambiar la disposición de SIGINT del proceso.
-    let prev = unsafe { libc::signal(libc::SIGINT, libc::SIG_IGN) };
+    let sigint = crate::core::sys::IgnoreSigint::new();
     let frames: Vec<char> = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏".chars().collect();
     let t0 = std::time::Instant::now();
     let mut i = 0usize;
@@ -1251,8 +1273,7 @@ fn run_with_spinner(script: &str, tool: &str) -> (i32, String) {
         i += 1;
         std::thread::sleep(std::time::Duration::from_millis(120));
     };
-    // SAFETY: restaurar la disposición anterior.
-    unsafe { libc::signal(libc::SIGINT, prev); }
+    drop(sigint);
     print!("\r\x1b[K");
     let out = std::fs::read(tmp.path()).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
     (rc, out)

@@ -1,4 +1,7 @@
 //! Port of tests/test_memory_cli.sh (hiveflow memory / soul) against the same fake backend.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 #[path = "account_util.rs"]
 mod util;
 use util::*;

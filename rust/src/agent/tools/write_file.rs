@@ -67,6 +67,6 @@ pub fn handler(input: &Value) -> ToolOutput {
 
 pub fn register() { reg("write_file", definition(), Arc::new(handler)); }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests/write_file.rs"]
 mod tests;

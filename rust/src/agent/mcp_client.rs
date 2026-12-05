@@ -15,7 +15,7 @@ use crate::agent::tools::{self, util::{dirname, mktemp_file}, ToolOutput};
 use crate::core::i18n::t;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -108,7 +108,8 @@ fn spawn(cmd: &str, args: &[String]) -> std::io::Result<(Child, Receiver<String>
         },
         _ => Stdio::null(),
     };
-    let mut child = Command::new(cmd).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(stderr).spawn()?;
+    // Windows: `npx`/`uvx`… son .cmd; se resuelven con which.
+    let mut child = crate::core::shell::cmd(cmd).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(stderr).spawn()?;
     let out = child.stdout.take().unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -244,7 +245,7 @@ pub fn close(name: &str) -> Out {
         c.stdin = None;
         c.rx = None;
         if matches!(c.child.try_wait(), Ok(None)) {
-            unsafe { libc::kill(c.pid as i32, libc::SIGTERM); }
+            crate::core::sys::terminate(c.pid);
             let start = std::time::Instant::now();
             while start.elapsed() < Duration::from_secs(3) && matches!(c.child.try_wait(), Ok(None)) {
                 std::thread::sleep(Duration::from_millis(20));
@@ -683,6 +684,6 @@ pub fn cli(args: &[String]) -> i32 {
     rc
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tools/tests/mcp_client.rs"]
 mod tests;

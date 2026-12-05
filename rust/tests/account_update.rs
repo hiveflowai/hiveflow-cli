@@ -1,6 +1,9 @@
 //! Port of tests/test_auto_update.sh (lib/core/update.sh) with real git repos in a temp
 //! dir (no network). [-] The install step is a documented TODO in the Rust port, so the
 //! cases where bash pulls and relaunches assert the "could not update" path instead.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 #[path = "account_util.rs"]
 mod util;
 use std::path::Path;
@@ -121,7 +124,7 @@ fn update_check_and_cmd_git() {
     let o = open(&e, &r, &["update", "check"], &[("HIVEFLOW_LANG", "en")]);
     assert_eq!(o.rc, 0);
     has(&o, "Checking...");
-    has(&o, "You are on the latest version (v1.0.0, git).");
+    has(&o, &format!("You are on the latest version (v{}, git).", env!("CARGO_PKG_VERSION")));
     publish(&r, "v2");
     let o = open(&e, &r, &["update", "check"], &[("HIVEFLOW_LANG", "en")]);
     has(&o, "Update available (new commits on origin: ");
@@ -146,14 +149,14 @@ fn update_check_npm_and_tarball() {
     let mut srv = Command::new("python3").arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/parity/mock_backend.py"))
         .args(["--log", e.path("npm.jsonl").to_str().unwrap(), "--rules", rules.to_str().unwrap(), "--port-file", e.path("npmport").to_str().unwrap()])
         .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
-    for _ in 0..100 { if std::fs::read_to_string(e.path("npmport")).map(|s| !s.is_empty()).unwrap_or(false) { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
+    for _ in 0..600 { if std::fs::read_to_string(e.path("npmport")).map(|s| !s.is_empty()).unwrap_or(false) { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
     let reg = format!("http://127.0.0.1:{}/@hiveflow%2fcli/latest", std::fs::read_to_string(e.path("npmport")).unwrap().trim());
     std::fs::create_dir_all(e.path("npmroot")).unwrap();
     let envs = [("HIVEFLOW_ROOT", e.path("npmroot").to_str().unwrap().to_string()), ("HF_NPM_REGISTRY", reg.clone())];
     let run = |args: &[&str]| { let mut c = e.cmd(args); for (k, v) in &envs { c.env(k, v); } let o = c.output().unwrap();
         strip(&format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))) };
     let o = run(&["update", "check"]);
-    assert!(o.contains("Update available: v1.0.0 → v9.9.9. Run /update"), "{o}");
+    assert!(o.contains(&format!("Update available: v{} → v9.9.9. Run /update", env!("CARGO_PKG_VERSION"))), "{o}");
     assert_eq!(cfg(&e)["update"]["latest_version"], "9.9.9");
     let o = run(&["update"]);
     assert!(o.contains("Updating via npm..."), "{o}");

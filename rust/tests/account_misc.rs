@@ -1,6 +1,9 @@
 //! agents (list + conversation), blurb and the swarm engine passthrough. No bash suite
 //! covered these; the cases follow lib/core/{agents,blurb,engine}.sh. Fake servers,
 //! a fake serial "device" file and a fake `bash` only — never real hardware or engine.
+// unix-only: the bash parity harness, `#!/bin/sh` fake tools and POSIX signals.
+// Windows is covered by tests/windows_smoke.rs.
+#![cfg(unix)]
 #[path = "account_util.rs"]
 mod util;
 use base64::Engine as _;
@@ -56,7 +59,7 @@ fn bridge(e: &Env, rules: &str) -> (Guard, String) {
         .args(["--log", e.path("bridge.jsonl").to_str().unwrap(), "--rules", r.to_str().unwrap(), "--port-file", pf.to_str().unwrap()])
         .stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
     let c = Guard(c);
-    for _ in 0..100 { if std::fs::read_to_string(&pf).map(|s| !s.is_empty()).unwrap_or(false) { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
+    for _ in 0..600 { if std::fs::read_to_string(&pf).map(|s| !s.is_empty()).unwrap_or(false) { break; } std::thread::sleep(std::time::Duration::from_millis(50)); }
     let url = format!("http://127.0.0.1:{}", std::fs::read_to_string(&pf).unwrap().trim());
     (c, url)
 }

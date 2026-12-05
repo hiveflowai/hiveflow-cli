@@ -141,14 +141,7 @@ pub fn date_ft() -> String { chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to
 pub fn date_iso() -> String { chrono::Local::now().format("%Y-%m-%dT%H:%M:%S%:z").to_string() }
 
 /// $HOSTNAME de bash: el del entorno o gethostname().
-pub fn hostname() -> String {
-    if let Ok(h) = std::env::var("HOSTNAME") { if !h.is_empty() { return h; } }
-    let mut buf = [0u8; 256];
-    let r = unsafe { libc::gethostname(buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
-    if r != 0 { return String::new(); }
-    let n = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    String::from_utf8_lossy(&buf[..n]).to_string()
-}
+pub fn hostname() -> String { crate::core::sys::hostname() }
 
 pub fn home() -> String { std::env::var("HOME").unwrap_or_default() }
 
@@ -195,8 +188,8 @@ pub fn lock_acquire(d: &Path) -> bool {
     if std::fs::create_dir(d).is_ok() { let _ = std::fs::write(d.join("pid"), format!("{me}\n")); return true; }
     let p = std::fs::read_to_string(d.join("pid")).unwrap_or_default();
     let p = p.trim();
-    if let Ok(pid) = p.parse::<i32>() {
-        if pid > 0 && unsafe { libc::kill(pid, 0) } == 0 { return false; }
+    if let Ok(pid) = p.parse::<u32>() {
+        if pid > 0 && crate::core::sys::pid_alive(pid) { return false; }
     }
     let _ = std::fs::remove_dir_all(d);
     if std::fs::create_dir(d).is_ok() { let _ = std::fs::write(d.join("pid"), format!("{me}\n")); return true; }
@@ -362,8 +355,7 @@ pub fn wt_prepare_env(path: &str, wt: &Path) {
     let nm = Path::new(path).join("node_modules");
     let dst = wt.join("node_modules");
     if nm.is_dir() && std::fs::symlink_metadata(&dst).is_err() {
-        #[cfg(unix)]
-        { let _ = std::os::unix::fs::symlink(&nm, &dst); }
+        let _ = crate::core::sys::symlink_dir(&nm, &dst);
     }
 }
 
@@ -1059,7 +1051,7 @@ pub fn fix(args: &[String]) -> i32 {
                 .map(|p| truthy(p.get("scripts").and_then(|s| s.get("test:e2e")).unwrap_or(&NULL))).unwrap_or(false);
             if has_e2e {
                 // bash: `( … | tail -5 ) || warn` — el rc es el de tail: el aviso nunca sale
-                let mut c = Command::new("npm");
+                let mut c = crate::core::shell::cmd("npm");
                 c.current_dir(&wt).args(["run", "test:e2e", "--silent"]);
                 let (_, out) = tools::run_with_timeout(c, 1200, true, true);
                 for l in tail_lines(&out, 5) { println!("{l}"); }
@@ -1227,6 +1219,9 @@ pub fn run_tool_passthrough(tool: &str, prompt: &str, mode: &str, cwd: &Path) ->
         if mode != "safe" { c.arg("--yes"); }
         c.arg(prompt);
         c
+    } else if cfg!(windows) {
+        // Sin bash: el CLI directo (sin plantilla → nada que correr, como `bash -c ""`).
+        match tools::tool_command(tool, prompt, mode) { Some(c) => c, None => return 0 }
     } else {
         let mut c = Command::new("bash");
         c.arg("-c").arg(tools::tool_cmd(tool, prompt, mode).unwrap_or_default());

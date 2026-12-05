@@ -7,7 +7,6 @@ use crate::core::{config, intake, metrics, prompts, router, tools, ui};
 use serde_json::{Map, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 /// hf_loop_max_iter
 pub fn loop_max_iter() -> i64 { config::get_str(".loop.max_iterations").trim().parse().unwrap_or(3) }
@@ -67,8 +66,9 @@ pub fn test_cmd(wt: &Path) -> Option<&'static str> {
 /// _hf_run_tests <wt>: rc real de los tests (2 = sin suite); salida en <wt>/.hf-test-output
 pub fn run_tests(wt: &Path) -> i32 {
     let Some(cmd) = test_cmd(wt) else { return 2 };
-    let mut c = Command::new("bash");
-    c.arg("-c").arg(cmd).current_dir(wt);
+    // npm/pytest/go: igual de válidos en PowerShell (Windows sin Git Bash).
+    let Ok(mut c) = crate::core::shell::command(cmd, crate::core::shell::Fallback::PowerShell, "tests") else { return 2 };
+    c.current_dir(wt);
     let (rc, out) = tools::run_with_timeout(c, 900, true, true);
     let _ = std::fs::write(wt.join(".hf-test-output"), out);
     rc

@@ -63,7 +63,7 @@ fn curl_rc(e: &reqwest::Error) -> i32 {
 /// Corre un renderer externo (rc 0 → Some(stdout sin saltos finales)).
 fn external(cmd: &str, args: &[&str], stdin_file: Option<&str>) -> Option<String> {
     if !in_path(cmd) { return None; }
-    let mut c = std::process::Command::new(cmd);
+    let mut c = crate::core::shell::cmd(cmd); // Windows: resuelve .cmd/.exe
     c.args(args).stderr(std::process::Stdio::null());
     if let Some(f) = stdin_file { c.stdin(std::fs::File::open(f).ok()?); } else { c.stdin(std::process::Stdio::null()); }
     let o = c.output().ok()?;
@@ -211,6 +211,6 @@ pub fn handler(input: &Value) -> ToolOutput {
 
 pub fn register() { reg("web_fetch", definition(), Arc::new(handler)); }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests/web_fetch.rs"]
 mod tests;

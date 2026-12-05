@@ -6,7 +6,6 @@ use crate::core::{api, config, metrics, tools, ui};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::path::Path;
-use std::process::Command;
 
 /// MD5 en hex (lo que en bash es `| md5sum`), sin dependencias.
 pub fn md5_hex(data: &[u8]) -> String {
@@ -126,7 +125,7 @@ pub fn intake_audit(limit: i64) -> i32 {
     for (name, path) in tickets::repos_unique() {
         if found >= limit { break; }
         if !Path::new(&path).join("package.json").is_file() { continue; }
-        let mut c = Command::new("npm");
+        let mut c = crate::core::shell::cmd("npm");
         c.args(["audit", "--json"]).current_dir(&path);
         let (_, report) = tools::run_with_timeout(c, 120, true, false);
         let report = chomp(&report);

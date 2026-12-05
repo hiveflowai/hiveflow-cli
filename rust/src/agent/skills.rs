@@ -156,11 +156,11 @@ pub fn render(name: &str, args: &[String]) -> Result<String, i32> {
 
 /// _skills_origin_for_path
 pub fn origin_for_path(p: &Path) -> &'static str {
-    let ps = p.to_string_lossy();
+    // Path::starts_with compara por componentes: vale con `/` y con `\` (Windows).
     let u = user_dir();
-    if !u.as_os_str().is_empty() && ps.starts_with(&format!("{}/", u.display())) { return "user"; }
+    if !u.as_os_str().is_empty() && p != u.as_path() && p.starts_with(&u) { return "user"; }
     if let Some(b) = builtin_dir() {
-        if ps.starts_with(&format!("{}/", b.display())) { return "builtin"; }
+        if p != b.as_path() && p.starts_with(&b) { return "builtin"; }
     }
     "?"
 }

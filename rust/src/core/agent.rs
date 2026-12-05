@@ -66,7 +66,7 @@ fn shallow_listing() -> String {
     let it = walkdir::WalkDir::new(".").max_depth(2).into_iter()
         .filter_entry(|e| e.depth() == 0 || !matches!(e.file_name().to_str(), Some(".git" | "node_modules" | ".venv")));
     for e in it.flatten() {
-        if e.file_type().is_file() { out.push(e.path().display().to_string()); if out.len() >= 80 { break; } }
+        if e.file_type().is_file() { out.push(e.path().display().to_string().replace(std::path::MAIN_SEPARATOR, "/")); if out.len() >= 80 { break; } }
     }
     out.join("\n")
 }

@@ -36,3 +36,30 @@ backend. Ambos CLIs conviven mientras dura la migración.
 | account | `agents.sh`, `memory.sh`, `tabs.sh`, `mail.sh`, `blurb.sh`, `update.sh`, `engine.sh` | `groups/account.md` |
 | shell | `repl.sh`, `remote.sh` | `groups/shell.md` |
 | núcleo | `hiveflow.sh`, `config.sh`, `i18n.sh`, `ui.sh`, `auth.sh`, `hf_api` | `groups/core.md` |
+
+## Windows (x86_64 y aarch64 MSVC)
+El binario compila para `x86_64-pc-windows-msvc` y `aarch64-pc-windows-msvc`
+(CI: `.github/workflows/rust-ci.yml`). Todo lo específico del sistema operativo
+vive en dos módulos:
+- `core/sys.rs`: procesos (vivo/terminar/árbol), grupo de procesos del daemon,
+  hostname/usuario, permisos de archivo, `/dev/tty`, lectura cruda del teclado,
+  `trap` del daemon. En unix hace lo mismo que antes (kill/waitpid/termios…);
+  en Windows: `taskkill /PID <pid> /T /F` (con `TerminateProcess` de respaldo),
+  `CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW`, `%COMPUTERNAME%`/`%USERNAME%`,
+  chmod sin efecto, teclado con crossterm.
+- `core/shell.rs`: el único lugar que corre scripts. unix: `bash -c` como
+  siempre. Windows: Git Bash (`HIVEFLOW_BASH`, `Program Files\Git\bin\bash.exe`,
+  o un `bash` del PATH que no sea el de WSL); sin bash, `bash_exec` y los tests
+  de `loop` usan `powershell -NoProfile -Command`, y hooks / motor swarm dan un
+  error claro (EN/ES). Los programas externos (`claude`, `npm`, `npx`…) se
+  resuelven con `which` (los `.cmd` de npm).
+
+Sin bash funciona el núcleo: login, config, `--version`, agentes/cuenta, REPL,
+los CLIs de IA (en Windows se lanzan sin shell: `tools::tool_argv`) y Remote
+Control (`remote control`, `remote __rc-daemon`, `remote stop`,
+`remote sessions`). La carpeta de config sigue siendo `<home>/.config/hiveflow`
+(home = `%USERPROFILE%`); si `HOME` no existe, se fija al arrancar.
+`tests/remote_control_smoke.rs` lo prueba de punta a punta en las tres
+plataformas (en Windows, con bash oculto). Las pruebas que dependen de bash,
+`#!/bin/sh` o señales POSIX están marcadas `#[cfg(unix)]`.
+Distribución del binario (releases, instaladores, auto-actualización, npm): [DISTRIBUTION.md](DISTRIBUTION.md).

@@ -97,14 +97,21 @@ pub fn run(event: &str, tool: &str, input_json: &str, exit_code: Option<i32>, ou
 /// o `gtimeout` en PATH (rc 124 al vencer).
 fn exec_one(event: &str, tool: &str, input: &str, exit: &str, output: &str, cmd: &str) {
     use crate::agent::tools::util::{exit_code, in_path};
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     use wait_timeout::ChildExt;
     let Ok(f) = tempfile::tempfile() else { return };
     let Ok(f2) = f.try_clone() else { return };
     let Ok(f3) = f.try_clone() else { return };
-    let mut c = Command::new("bash");
-    c.arg("-c").arg(cmd)
-        .env("CODER_HOOK_EVENT", event).env("CODER_HOOK_TOOL", tool)
+    // Los hooks son bash: en Windows sin Git Bash se avisa una vez y no se corren.
+    let mut c = match crate::core::shell::command(cmd, crate::core::shell::Fallback::None, "hooks") {
+        Ok(c) => c,
+        Err(e) => {
+            static WARNED: std::sync::Once = std::sync::Once::new();
+            WARNED.call_once(|| eprintln!("hooks: {e}"));
+            return;
+        }
+    };
+    c.env("CODER_HOOK_EVENT", event).env("CODER_HOOK_TOOL", tool)
         .env("CODER_HOOK_INPUT", input).env("CODER_HOOK_EXIT", exit).env("CODER_HOOK_OUTPUT", output)
         .stdout(Stdio::from(f2)).stderr(Stdio::from(f3));
     let Ok(mut child) = c.spawn() else { return };
@@ -113,7 +120,7 @@ fn exec_one(event: &str, tool: &str, input: &str, exit: &str, output: &str, cmd:
     let rc = match (enforce, limit.parse::<f64>()) {
         (true, Ok(secs)) if secs > 0.0 => match child.wait_timeout(std::time::Duration::from_secs_f64(secs)) {
             Ok(Some(st)) => exit_code(st),
-            _ => { unsafe { libc::kill(child.id() as i32, libc::SIGTERM); } let _ = child.wait(); 124 }
+            _ => { crate::core::sys::terminate(child.id()); let _ = child.wait(); 124 }
         },
         _ => child.wait().map(exit_code).unwrap_or(1),
     };
@@ -339,6 +346,6 @@ pub fn cli(args: &[String]) -> i32 {
     rc
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tools/tests/hooks.rs"]
 mod tests;

@@ -76,6 +76,6 @@ pub fn handler(input: &Value) -> ToolOutput {
 
 pub fn register() { reg("glob_files", definition(), Arc::new(handler)); }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "tests/glob_files.rs"]
 mod tests;
