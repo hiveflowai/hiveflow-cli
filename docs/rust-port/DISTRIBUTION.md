@@ -185,32 +185,39 @@ relanzamiento y con fallo) y unitarias en `update.rs` / `resources.rs`.
 | Windows | **Sin firmar** por ahora: el certificado EV está en una YubiKey y no se puede usar desde CI. Al bajarlo con `install.ps1` (`Invoke-WebRequest`) no lleva Mark-of-the-Web, así que SmartScreen no lo bloquea; bajado a mano desde el navegador sí puede avisar. Para firmar: hacerlo a mano con la YubiKey sobre los `.exe` del artefacto y volver a subir (cambia el sha → regenerar `SHA256SUMS`), o pasar a un HSM en la nube (Azure Trusted Signing). |
 | Linux | Sin firma; la integridad viene de `SHA256SUMS` (servido por GitHub sobre HTTPS). |
 
-## npm (propuesta, no publicado)
+## npm
 
-Hoy `@hiveflow/cli@1.0.0` publica el CLI de bash (`bin` → `hiveflow.sh`). Propuesta
-para que npm entregue el binario sin romper a nadie:
+`npm install -g @hiveflow/cli` instala el binario nativo en macOS, Linux y Windows
+(mismo esquema que esbuild, Biome y el CLI de Sentry):
 
-1. Un paquete por plataforma con solo el binario, `os`/`cpu` declarados:
-   `@hiveflow/cli-darwin-arm64`, `@hiveflow/cli-darwin-x64`,
-   `@hiveflow/cli-linux-arm64`, `@hiveflow/cli-linux-x64` (musl, sirve en glibc),
-   `@hiveflow/cli-win32-x64`, `@hiveflow/cli-win32-arm64`. Se generan en el mismo
-   workflow a partir de los artefactos de la release.
+1. Un paquete por plataforma con solo el binario en `bin/` y `os`/`cpu` declarados:
+   `@hiveflow/cli-darwin-arm64`, `-darwin-x64`, `-linux-arm64`, `-linux-x64` (musl,
+   sirve en glibc), `-win32-x64`, `-win32-arm64`.
 2. `@hiveflow/cli@2.x` los declara en `optionalDependencies` (npm instala solo el que
-   coincide con `os`/`cpu`) y su `bin` apunta a un lanzador JS pequeño
-   (`bin/hiveflow.js`) que hace `require.resolve('@hiveflow/cli-<plat>-<arch>/bin/hiveflow')`
-   y lo ejecuta con `child_process.spawnSync(bin, args, { stdio: 'inherit' })`,
-   devolviendo su código de salida.
-3. Si el paquete de la plataforma no está (plataforma sin binario o
-   `--omit=optional`), el lanzador cae a `hiveflow.sh`,
-   que sigue dentro del paquete (`files`: `hiveflow.sh`, `lib/…`) con bash.
-4. El binario ya detecta que vive en `node_modules` y usa el canal `npm`: avisa de
-   la versión nueva pero no se reemplaza a sí mismo (pendiente: que el mensaje diga
-   `npm install -g @hiveflow/cli@latest`).
-5. El instalador de `hiveflow.ai/install.sh` deja de depender de npm cuando existan
-   las releases (su fallback sigue usando el tarball de npm).
+   coincide) y su `bin` (`hiveflow`, `hive`, `hf`, `flow`) es `bin/hiveflow.js`: busca
+   el paquete de la plataforma, lo ejecuta con los mismos argumentos y devuelve su
+   código de salida. Le pone `HIVEFLOW_ROOT` = la carpeta del paquete (si no viene
+   puesto) para que los recursos salgan del mismo sitio con cualquier layout de npm.
+3. Sin paquete de plataforma (plataforma sin binario o `--omit=optional`) cae a
+   `bash hiveflow.sh`, que sigue dentro del paquete. Por eso `@hiveflow/cli` conserva
+   `hiveflow.sh`, `install.sh` y `lib/`: el fallback de `install.sh` baja el tarball
+   de npm y corre su `install.sh`. Ya no lleva `postinstall` (`chmod` rompía
+   `npm install` en Windows).
+4. El binario detecta que vive bajo npm (canal `npm`): no se reemplaza solo. El aviso
+   y `hiveflow update` dicen `npm install -g @hiveflow/cli@latest`.
 
-Es el mismo esquema que usan esbuild, Biome y el CLI de Sentry. No se publica nada
-en npm hasta decidirlo.
+Publicar (en la Mac mini, después de `installer/sign-release.sh`, para que npm lleve
+los binarios firmados):
+
+```bash
+installer/npm-publish.sh v<version> --dry-run   # arma los 7 paquetes, prueba npm install aquí
+installer/npm-publish.sh v<version>             # publica: primero las plataformas, luego @hiveflow/cli
+```
+
+Baja los assets de la release, los verifica con `SHA256SUMS`, toma `hiveflow.sh` y
+`lib/` del tag y `bin/hiveflow.js` de la copia local. Necesita una sesión de npm con
+escritura en `@hiveflow` (`~/.npmrc`, cuenta `hiveflow_team`); el token no se guarda
+en GitHub, así que no se publica desde CI. Si una versión ya está en npm, la salta.
 
 ## Qué no está probado todavía
 
@@ -224,3 +231,15 @@ en npm hasta decidirlo.
   checksum, extracción, copias, PATH, checksum distinto); no en Windows real ni en
   Windows PowerShell 5.1.
 - `install.sh` se probó en macOS arm64 (zsh → `/bin/sh`), no en Linux/dash/busybox.
+
+## Signing (after every release)
+
+The CI has no signing keys, so `rust-release.yml` publishes unsigned binaries. After the
+release is published, run on the Mac mini (Developer ID certificate + YubiKey):
+
+```bash
+installer/sign-release.sh v<version>            # signs Windows (YubiKey) + macOS (Developer ID, notarized), re-uploads
+installer/sign-release.sh v<version> --dry-run  # same, without uploading
+```
+
+It regenerates `SHA256SUMS`, so the installers and `hiveflow update` keep verifying.
