@@ -51,6 +51,7 @@ fn help() {
         "  hiveflow feed|ideas|goals <agente> …   Feed, Ideas y Goals de un agente (hiveflow ideas help)",
         "  hiveflow proactive <agente> [on|off] [--hour H]   Ideas cada mañana",
         "  hiveflow mail <agente> [read|send|reply|setup|trust …]   El correo del agente (hiveflow mail help)",
+        "  hiveflow telemetry [on|off|status]   Estadísticas de uso anónimas (HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1 las apagan)",
         "  hiveflow --version      Versión",
         "",
         "  Embebible: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL para ollama) configuran el agente por env,",
@@ -70,6 +71,7 @@ fn help() {
         "  hiveflow feed|ideas|goals <agent> …   An agent's Feed, Ideas and Goals (hiveflow ideas help)",
         "  hiveflow proactive <agent> [on|off] [--hour H]   Ideas every morning",
         "  hiveflow mail <agent> [read|send|reply|setup|trust …]   The agent's email (hiveflow mail help)",
+        "  hiveflow telemetry [on|off|status]   Anonymous usage stats (HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1 turn them off)",
         "  hiveflow --version      Version",
         "",
         "  Embeddable: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL for ollama) configure the agent via env,",
@@ -125,10 +127,16 @@ fn platform_init() {
 fn main() {
     platform_init();
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    // Proceso hijo de la telemetría: manda el lote y sale (sin tocar config ni updates)
+    if argv.first().map(String::as_str) == Some(core::telemetry::SEND_CMD) {
+        std::process::exit(core::telemetry::send_from_env());
+    }
+    let started = std::time::Instant::now();
     std::env::set_var("HIVEFLOW_ROOT", resource_root());
     config::init();
     i18n::init();
     core::update::startup_cleanup();
+    core::telemetry::install_panic_hook();
 
     let first = argv.first().map(String::as_str).unwrap_or("");
     match first {
@@ -171,6 +179,7 @@ fn main() {
         "intake" => core::intake::cmd(&rest),
         "worker" => core::workers::cmd(&rest),
         "blurb" => core::blurb::cmd(&rest),
+        "telemetry" => core::telemetry::cmd(&rest),
         "tickets" => {
             let sub = rest.first().map(String::as_str).unwrap_or("list");
             let tail: Vec<String> = rest.iter().skip(1).cloned().collect();
@@ -196,5 +205,6 @@ fn main() {
             1
         }
     };
+    core::telemetry::record_command(first, code, started.elapsed());
     std::process::exit(code);
 }

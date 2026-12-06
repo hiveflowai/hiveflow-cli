@@ -113,6 +113,10 @@ pub fn fetch_identity(tok: Option<&str>) -> bool {
     let n = body.get("name").and_then(|v| v.as_str()).unwrap_or("");
     if !e.is_empty() { config::set(".auth.email", e); }
     if !n.is_empty() { config::set(".auth.name", n); }
+    // Id del usuario de Hiveflow (si el API lo da): distinct_id de la telemetría
+    let uid = ["user_id", "userId", "id", "_id"].iter()
+        .find_map(|k| body.get(*k).and_then(|v| v.as_str()).filter(|s| !s.is_empty()));
+    if let Some(uid) = uid { config::set(".auth.user_id", uid); }
     !e.is_empty()
 }
 
