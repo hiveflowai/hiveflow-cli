@@ -386,12 +386,19 @@ pub fn notice(_args: &[String]) -> i32 {
     let Some(latest) = hf_update_available() else { return 0 };
     if hf_update_channel() == "git" {
         ui::info(&if is_es() { format!("Hay una actualización (commits nuevos en origin: {latest}). Ejecuta /update") } else { format!("Update available (new commits on origin: {latest}). Run /update") });
+    } else if hf_update_channel() == "npm" {
+        let v = crate::VERSION;
+        ui::info(&if is_es() { format!("Hay una actualización: v{v} → v{latest}. Ejecuta: {NPM_UPDATE_CMD}") } else { format!("Update available: v{v} → v{latest}. Run: {NPM_UPDATE_CMD}") });
     } else {
         let v = crate::VERSION;
         ui::info(&if is_es() { format!("Hay una actualización: v{v} → v{latest}. Ejecuta /update") } else { format!("Update available: v{v} → v{latest}. Run /update") });
     }
     0
 }
+
+/// npm no deja que el paquete se reemplace a sí mismo (en Windows el .exe está en uso):
+/// en el canal npm solo se dice el comando.
+pub const NPM_UPDATE_CMD: &str = "npm install -g @hiveflow/cli@latest";
 
 /// hf_update_bg_check: comprueba en segundo plano si la última fue hace más de
 /// HIVEFLOW_UPDATE_INTERVAL (86400 s). Un hilo en vez del subshell de bash.
@@ -472,10 +479,18 @@ pub fn update_cmd(args: &[String]) -> i32 {
         return 0;
     }
     if channel == "binary" { return update_binary_cmd(); }
+    if channel == "npm" {
+        let cur = crate::VERSION;
+        hf_update_refresh();
+        match hf_update_available() {
+            Some(latest) => ui::info(&if is_es() { format!("Hay una versión nueva (v{cur} → v{latest}). Instalado con npm: actualiza con\n  {NPM_UPDATE_CMD}") } else { format!("A new version is available (v{cur} → v{latest}). Installed with npm: update with\n  {NPM_UPDATE_CMD}") }),
+            None => ui::ok(&if is_es() { format!("Estás en la última versión (v{cur}, npm).") } else { format!("You are on the latest version (v{cur}, npm).") }),
+        }
+        return 0;
+    }
     let r = root().to_string_lossy().to_string();
     match channel {
         "git" => ui::info(&if is_es() { format!("Actualizando desde git ({r})...") } else { format!("Updating from git ({r})...") }),
-        "npm" => ui::info(&t("Updating via npm...", "Actualizando vía npm...")),
         _ => ui::info(&t("Updating via the installer...", "Actualizando vía el instalador...")),
     }
     // [-] Solo el canal binary se instala solo (ver la cabecera).

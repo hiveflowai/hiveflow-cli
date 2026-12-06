@@ -156,10 +156,12 @@ fn update_check_npm_and_tarball() {
     let run = |args: &[&str]| { let mut c = e.cmd(args); for (k, v) in &envs { c.env(k, v); } let o = c.output().unwrap();
         strip(&format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))) };
     let o = run(&["update", "check"]);
-    assert!(o.contains(&format!("Update available: v{} → v9.9.9. Run /update", env!("CARGO_PKG_VERSION"))), "{o}");
+    assert!(o.contains(&format!("Update available: v{} → v9.9.9. Run: npm install -g @hiveflow/cli@latest", env!("CARGO_PKG_VERSION"))), "{o}");
     assert_eq!(cfg(&e)["update"]["latest_version"], "9.9.9");
+    // npm cannot replace a package from inside it: `update` only prints the command
     let o = run(&["update"]);
-    assert!(o.contains("Updating via npm..."), "{o}");
+    assert!(o.contains(&format!("A new version is available (v{} → v9.9.9). Installed with npm: update with", env!("CARGO_PKG_VERSION"))), "{o}");
+    assert!(o.contains("  npm install -g @hiveflow/cli@latest"), "{o}");
     // an older registry version is not an update
     std::fs::write(&rules, r#"[{"path": "latest", "body": {"version": "0.9.0"}}]"#).unwrap();
     let _ = srv.kill();
