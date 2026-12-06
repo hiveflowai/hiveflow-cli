@@ -17,7 +17,7 @@ while [ -h "$_hf_src" ]; do
 done
 HIVEFLOW_ROOT="$(cd -P "$(dirname "$_hf_src")" && pwd)"
 
-for _mod in i18n.sh ui.sh config.sh prompts.sh update.sh auth.sh tools.sh router.sh llm.sh metrics.sh tickets.sh workers.sh blurb.sh intake.sh eval.sh deploy.sh review.sh loop.sh remote.sh agents.sh memory.sh tabs.sh mail.sh engine.sh agent.sh repl.sh; do
+for _mod in i18n.sh ui.sh config.sh prompts.sh update.sh auth.sh tools.sh router.sh llm.sh metrics.sh tickets.sh workers.sh blurb.sh intake.sh eval.sh deploy.sh review.sh loop.sh remote.sh agents.sh memory.sh tabs.sh mail.sh engine.sh agent.sh repl.sh telemetry.sh; do
   # shellcheck source=/dev/null
   source "$HIVEFLOW_ROOT/lib/core/$_mod"
 done
@@ -43,7 +43,17 @@ case "${1:-}" in
   remote) hf_auto_update force "$@" ;;
 esac
 
+# Anonymous usage stats: command name + exit code + duration, sent in the
+# background on exit (lib/core/telemetry.sh). Off: HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1.
+hf_telemetry_start "${1:-}"
+trap 'hf_telemetry_on_exit $?' EXIT
+
 case "${1:-}" in
+  telemetry)
+    shift
+    hf_telemetry_cmd "$@"
+    exit $?
+    ;;
   --version|-v)
     echo "hiveflow $HIVEFLOW_VERSION"
     exit 0
@@ -62,6 +72,7 @@ case "${1:-}" in
       echo "  hiveflow feed|ideas|goals <agente> …   Feed, Ideas y Goals de un agente (hiveflow ideas help)"
       echo "  hiveflow proactive <agente> [on|off] [--hour H]   Ideas cada mañana"
       echo "  hiveflow mail <agente> [read|send|reply|setup|trust …]   El correo del agente (hiveflow mail help)"
+      echo "  hiveflow telemetry [on|off|status]   Estadísticas de uso anónimas (HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1 las apagan)"
       echo "  hiveflow --version      Versión"
       echo ""
       echo "  Embebible: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL para ollama) configuran el agente por env,"
@@ -80,6 +91,7 @@ case "${1:-}" in
       echo "  hiveflow feed|ideas|goals <agent> …   An agent's Feed, Ideas and Goals (hiveflow ideas help)"
       echo "  hiveflow proactive <agent> [on|off] [--hour H]   Ideas every morning"
       echo "  hiveflow mail <agent> [read|send|reply|setup|trust …]   The agent's email (hiveflow mail help)"
+      echo "  hiveflow telemetry [on|off|status]   Anonymous usage stats (HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1 turn them off)"
       echo "  hiveflow --version      Version"
       echo ""
       echo "  Embeddable: HIVEFLOW_LLM_PROVIDER/KEY/MODEL (+ HIVEFLOW_LLM_URL for ollama) configure the agent via env,"

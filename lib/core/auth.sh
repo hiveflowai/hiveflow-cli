@@ -74,6 +74,10 @@ hf_auth_fetch_identity() {
   name=$(printf '%s' "$body" | jq -r '.name // empty' 2>/dev/null)
   [ -n "$email" ] && hf_config_set '.auth.email' "$email"
   [ -n "$name" ] && hf_config_set '.auth.name' "$name"
+  # Hiveflow user id (if the API returns it): telemetry distinct_id
+  local uid
+  uid=$(printf '%s' "$body" | jq -r '.user_id // .userId // .id // ._id // empty' 2>/dev/null)
+  [ -n "$uid" ] && hf_config_set '.auth.user_id' "$uid"
   [ -n "$email" ]
 }
 
