@@ -188,7 +188,11 @@ pub fn cmd(args: &[String]) -> i32 {
 fn sentry_dsn() -> Option<String> {
     std::env::var("HIVEFLOW_SENTRY_DSN").ok().filter(|s| !s.is_empty())
         .or_else(|| option_env!("HIVEFLOW_SENTRY_DSN").filter(|s| !s.is_empty()).map(String::from))
+        // DSN de Hiveflow (público por diseño); solo en builds de release
+        .or_else(|| if cfg!(debug_assertions) { None } else { Some(DEFAULT_SENTRY_DSN.to_string()) })
 }
+
+const DEFAULT_SENTRY_DSN: &str = "https://deb4cca3daa77938b2be07bbd34f3710@o4511962128252928.ingest.us.sentry.io/4512552743469056";
 
 /// Quita secretos conocidos de un texto (sk-…, Bearer …, JWT, AKIA…, xox?-, gh?_).
 pub fn scrub(s: &str) -> String {
