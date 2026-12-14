@@ -1026,7 +1026,11 @@ pub fn mode_banner() {
 }
 
 fn toggle_mode() {
-    if active_mode() == "auto" { config::set(".mode", "safe"); } else { config::set(".mode", "auto"); }
+    if active_mode() == "auto" { config::set(".mode", "safe"); } else {
+        config::set(".mode", "auto");
+        ui::warn(&t("auto: the CLIs and /tickets will act with NO prompts (any command, any file). Your choice, your responsibility. shift+tab to go back.",
+            "auto: los CLIs y /tickets actuarán SIN preguntar (cualquier comando, cualquier archivo). Tu decisión, bajo tu responsabilidad. shift+tab para volver."));
+    }
 }
 
 /// hf_lang_cmd [en|es]
@@ -1121,7 +1125,9 @@ pub fn run_request_inner(prompt: &str) -> i32 {
     let extra = env("HF_RUN_INSTRUCTIONS");
     let full = if extra.is_empty() { prompt.to_string() } else { format!("{prompt}\n\n{extra}") };
     let mut tool = active_tool();
-    let mode = active_mode();
+    // Un CLI externo con -p no puede preguntar: en safe corre con la lista base
+    // (leer, buscar, editar en esta carpeta); auto solo si el usuario lo eligió.
+    let mode = if active_mode() == "auto" { "auto".to_string() } else { "list".to_string() };
     if tool == "native" { return native_or_run(&full); }
     if tool.is_empty() || tool == "auto" {
         let tt = router::infer_task_type(prompt);
@@ -1324,7 +1330,10 @@ pub fn handle_slash(line: &str) -> i32 {
             _ => ui::err(&t("Usage: /use <claude|gemini|codex|aider|native|auto>", "Uso: /use <claude|gemini|codex|aider|native|auto>")),
         },
         "/mode" => match args.as_str() {
-            "auto" | "safe" => { config::set(".mode", &args); mode_banner(); }
+            "auto" | "safe" => {
+                if args == "auto" && active_mode() != "auto" { toggle_mode(); } else { config::set(".mode", &args); }
+                mode_banner();
+            }
             "toggle" => { toggle_mode(); mode_banner(); }
             _ => ui::err(&t("Usage: /mode <auto|safe|toggle>", "Uso: /mode <auto|safe|toggle>")),
         },

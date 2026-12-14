@@ -1045,7 +1045,7 @@ pub fn fix(args: &[String]) -> i32 {
             let sec_prompt = prompts::prompt("security_review", &[("BASE", base.clone())])
                 .unwrap_or_else(|| format!("Revisa el diff vs origin/{base} buscando problemas de seguridad y corrige lo crítico. Sé conciso."));
             if let Some(st) = router::route("security-audit") {
-                run_tool_passthrough(&st, &sec_prompt, "auto", &wt);
+                run_tool_passthrough(&st, &sec_prompt, crate::core::unattended::run_mode(), &wt);
             }
             let has_e2e = std::fs::read_to_string(wt.join("package.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
                 .map(|p| truthy(p.get("scripts").and_then(|s| s.get("test:e2e")).unwrap_or(&NULL))).unwrap_or(false);
@@ -1216,7 +1216,7 @@ pub fn run_tool_passthrough(tool: &str, prompt: &str, mode: &str, cwd: &Path) ->
     let mut c = if tool == "native" {
         let mut c = Command::new(std::env::current_exe().unwrap_or_else(|_| "hiveflow".into()));
         c.arg("agent");
-        if mode != "safe" { c.arg("--yes"); }
+        crate::core::unattended::apply_native(&mut c, mode, &crate::core::unattended::base_rules(mode), "tickets");
         c.arg(prompt);
         c
     } else if cfg!(windows) {
