@@ -27,5 +27,6 @@ pub mod telemetry;
 pub mod tickets;
 pub mod tools;
 pub mod ui;
+pub mod unattended;
 pub mod update;
 pub mod workers;

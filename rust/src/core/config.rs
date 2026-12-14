@@ -233,4 +233,5 @@ mod tests {
 
 /// hf_active_tool / hf_active_mode (repl.sh), usados por varios módulos.
 pub fn active_tool() -> String { get_str(".tool") }
-pub fn active_mode() -> String { get_or(".mode", "auto") }
+/// Modo por defecto: `safe`. `auto` (sin avisos) solo si el usuario lo elige.
+pub fn active_mode() -> String { get_or(".mode", "safe") }

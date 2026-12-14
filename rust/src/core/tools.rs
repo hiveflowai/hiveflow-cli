@@ -59,22 +59,31 @@ pub fn tool_template(tool: &str) -> &'static str {
         "claude" => "claude -p '{PROMPT}' {OPTIONS}",
         "gemini" => "gemini {OPTIONS} -p '{PROMPT}'",
         "codex" => "codex exec {OPTIONS} '{PROMPT}'",
-        "aider" => "aider --yes-always --message '{PROMPT}' {OPTIONS}",
+        "aider" => "aider --message '{PROMPT}' {OPTIONS}",
         _ => "",
     }
 }
 
-/// hf_tool_flags <tool> <auto|safe>
+/// hf_tool_flags <tool> <safe|list|auto>
+/// - safe: solo lectura.
+/// - list: lista cerrada para correr sin terminal (leer, buscar, editar en la
+///   carpeta de trabajo; ver `unattended::BASE_RULES`). Lo demás se niega.
+/// - auto: sin avisos. Solo si el usuario lo eligió (`/mode auto`).
 pub fn tool_flags(tool: &str, mode: &str) -> &'static str {
-    if mode == "safe" {
-        match tool { "codex" => "-s read-only --skip-git-repo-check", _ => "" }
-    } else {
-        match tool {
+    match mode {
+        "auto" => match tool {
             "claude" => "--dangerously-skip-permissions",
             "gemini" => "-y",
             "codex" => "-s workspace-write --skip-git-repo-check",
+            "aider" => "--yes-always",
             _ => "",
-        }
+        },
+        "list" => match tool {
+            "claude" => "--allowedTools Read Grep Glob Edit Write",
+            "codex" => "-s workspace-write --skip-git-repo-check",
+            _ => "",
+        },
+        _ => match tool { "codex" => "-s read-only --skip-git-repo-check", _ => "" },
     }
 }
 
@@ -235,7 +244,7 @@ pub fn run_tool(tool: &str, prompt: &str, mode: &str, cwd: Option<&Path>, timeou
         let exe = std::env::current_exe().unwrap_or_else(|_| "hiveflow".into());
         let mut c = Command::new(exe);
         c.arg("agent");
-        if mode != "safe" { c.arg("--yes"); }
+        crate::core::unattended::apply_native(&mut c, mode, &crate::core::unattended::base_rules(mode), "run-tool");
         c.arg(prompt);
         c
     } else if cfg!(windows) {
@@ -269,7 +278,9 @@ mod tests {
         assert_eq!(tool_cmd("claude", "x", "auto").unwrap(), "claude -p 'x' --dangerously-skip-permissions");
         assert_eq!(tool_cmd("codex", "x", "safe").unwrap(), "codex exec -s read-only --skip-git-repo-check 'x'");
         assert_eq!(tool_cmd("gemini", "x", "auto").unwrap(), "gemini -y -p 'x'");
-        assert_eq!(tool_cmd("aider", "x", "safe").unwrap(), "aider --yes-always --message 'x' ");
+        assert_eq!(tool_cmd("aider", "x", "safe").unwrap(), "aider --message 'x' ");
+        assert_eq!(tool_cmd("aider", "x", "auto").unwrap(), "aider --message 'x' --yes-always");
+        assert_eq!(tool_cmd("claude", "x", "list").unwrap(), "claude -p 'x' --allowedTools Read Grep Glob Edit Write");
         assert!(tool_cmd("native", "x", "auto").is_none());
     }
     #[cfg(unix)]
@@ -292,14 +303,20 @@ mod tests {
         assert_eq!(tool_argv("claude", tricky, "auto").unwrap(), vec!["claude", "-p", tricky, "--dangerously-skip-permissions"]);
         assert_eq!(tool_argv("codex", "x", "safe").unwrap(), vec!["codex", "exec", "-s", "read-only", "--skip-git-repo-check", "x"]);
         assert_eq!(tool_argv("gemini", "x", "auto").unwrap(), vec!["gemini", "-y", "-p", "x"]);
-        assert_eq!(tool_argv("aider", "x", "safe").unwrap(), vec!["aider", "--yes-always", "--message", "x"]);
+        assert_eq!(tool_argv("aider", "x", "safe").unwrap(), vec!["aider", "--message", "x"]);
+        assert_eq!(tool_argv("claude", "x", "list").unwrap(), vec!["claude", "-p", "x", "--allowedTools", "Read", "Grep", "Glob", "Edit", "Write"]);
         assert!(tool_argv("native", "x", "auto").is_none());
     }
     #[test]
     fn flags() {
         assert_eq!(tool_flags("claude", "safe"), "");
         assert_eq!(tool_flags("gemini", "auto"), "-y");
-        assert_eq!(tool_flags("aider", "auto"), "");
+        assert_eq!(tool_flags("aider", "auto"), "--yes-always");
+        assert_eq!(tool_flags("aider", "list"), "");
+        assert_eq!(tool_flags("gemini", "list"), "");
+        for m in ["safe", "list"] {
+            for tl in TOOLS { assert!(!tool_flags(tl, m).contains("dangerously") && !tool_flags(tl, m).contains("-y") , "{tl} {m}"); }
+        }
     }
     #[cfg(unix)]
     #[test]

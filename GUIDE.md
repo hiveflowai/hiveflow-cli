@@ -37,8 +37,8 @@ at any given moment is 80% of this guide:
 Quick mental rules:
 
 - **"I need this now"** → type the prompt directly (router) or `/agent <prompt>`.
-- **"I want a script/pipeline to do it"** → `hiveflow agent --yes "..."` (embeddable).
-- **"Let it work on its own while I sleep"** → `/tickets cron on` (bugs) or `/worker cron on` (any board).
+- **"I want a script/pipeline to do it"** → `hiveflow agent "..."` with the commands it needs in `/permissions allow` (embeddable).
+- **"Let it work on its own while I sleep"** → `/tickets cron on` (bugs) or `/worker cron on` (any board), after approving the worker's list with `/worker allow`.
 
 The layers share state: the API chat (`/llm`) also feeds the native agent; the
 agent keeps its state in `~/.config/coder-cli` (permissions, sessions, MCP);
@@ -100,7 +100,7 @@ hiveflow (auto·auto) ❯ fix the login bug
 The prompt always shows you the state: `(tool·mode)`.
 
 - **`/use claude`** pins a specific CLI · **`/use native`** pins the own agent · **`/use auto`** lets the router choose
-- **`/mode safe`** makes them ask for confirmation · **`/mode auto`** lets them act on their own
+- **`/mode safe`** (default) makes them ask for confirmation · **`/mode auto`** lets them act with no prompts (your explicit choice)
 - **`/route <text>`** previews what the router would pick, without executing anything
 
 How the router decides: it infers the task type from keywords (es/en) —
@@ -165,9 +165,17 @@ Read tools (`read_file`, `grep_search`, `glob_files`) always pass.
 Mutating ones (`write_file`, `edit_file`, `bash_exec`, `subagent`...) depend
 on the mode:
 
-- **`/mode auto`** → they auto-approve (equivalent to `--yes`).
-- **`/mode safe`** → each one asks for interactive confirmation, or consults
-  the persistent allowlist you manage with `/permissions allow|deny|remove`.
+- **`/mode safe`** (default) → each one asks for interactive confirmation, or
+  consults the persistent allowlist you manage with `/permissions allow|deny|remove`.
+  Without a terminal, whatever isn't on the allowlist is denied.
+- **`/mode auto`** → no prompts (equivalent to `--yes`). Only if you choose it:
+  the CLI warns when you switch.
+
+Runs without a terminal (`/tickets`, workers, cron) never switch prompts off on
+their own. `/tickets` gives the agent read, search and edit inside its
+worktree (the pipeline itself runs the tests, commits and opens the PR); each
+worker uses the list you approved with `/worker allow`. See "Permissions of a
+worker" below.
 
 There's also a **hard, non-disableable denylist** (`rm -rf /`, `mkfs`,
 fork bombs, writes to `/dev/sd*`...) that always applies, even in `auto`.
@@ -213,20 +221,22 @@ export HIVEFLOW_LLM_PROVIDER=claude          # hiveflow | claude | chatgpt | gem
 export HIVEFLOW_LLM_KEY=sk-ant-...           # with provider=hiveflow: an hf_ API key from your profile
 export HIVEFLOW_LLM_MODEL=claude-sonnet-4-6    # optional
 
-hiveflow agent --yes "fix the TODO in src/auth.js and run the tests"
+hiveflow agent "fix the TODO in src/auth.js and run the tests"
 echo $?                                      # 0 if it finished fine
 
 # Structured output for pipelines:
-hiveflow agent --json --yes "run npm test and summarize the result"
+hiveflow agent --json "run npm test and summarize the result"
 # → {"ok":true,"exit":0,"response":"...","tokens_in":1234,"tokens_out":567}
 
 # Risk-free plan (read-only), ideal for reviewing before letting it loose:
 hiveflow agent --plan "unify the API's error handling"
 ```
 
-- `--yes` auto-approves mutating tools (essential without a TTY).
-- Without `--yes`, in a pipeline without a terminal, mutating tools are
-  rejected (fail-safe) unless they're in the `/permissions` allowlist.
+- In a pipeline without a terminal, mutating tools are rejected (fail-safe)
+  unless they're in the `/permissions` allowlist: add exactly the commands it
+  needs (`/permissions allow bash_exec "npm test"`).
+- `--yes` switches prompts off for that run. It's there for when you decide
+  so; never make it the default of a script others will run.
 - `HIVEFLOW_LLM_*` wins over what's stored in config — you can have your
   personal key in `/llm` and a different one in CI.
 - For tool-less responses (text only), `hiveflow -p "..."` uses the
@@ -372,6 +382,7 @@ video back on the same card.
 /worker set editor-reels cwd /Users/me/brand
 /worker set editor-reels timeout 3600
 /worker show editor-reels
+/worker allow editor-reels        # approve, once, what it may do on its own
 /worker cron on editor-reels      # the cron line cd's into the folder
 ```
 
@@ -385,6 +396,39 @@ The web can send the same fields through `/worker import` (`engine`, `cwd`,
 `download_attachments`). Claude Code uses the login that machine already has;
 Hiveflow stores no Claude token.
 
+### Permissions of a worker
+
+A worker runs from cron, with nobody to answer a prompt. Instead of switching
+prompts off, it runs with a closed list that you approve **once**, on that
+machine:
+
+```
+/worker allow editor-reels
+  • Read   — read files
+  • Grep   — search files
+  • Glob   — search files
+  • Edit   — edit and create files inside the working folder
+  • Write  — edit and create files inside the working folder
+  Add an exact command it may run (e.g. npm test, git status) or Enter to finish: npm test
+  Approve this list for worker 'editor-reels'? [y/N]: y
+```
+
+- Anything outside the list is denied (with `engine=claude`, Claude Code denies
+  it; with `engine=native`, the agent does).
+- Refused rules: plain `Bash`, `Bash(*)`, wildcards on programs that run others
+  (`python`, `node`, `npx`, `make`, `curl`, `ssh`, `docker`…), `git`/`npm`/`gh`
+  with a wildcard but no subcommand or with one that runs code or sends things
+  out (`npm run:*`, `git push:*`, `gh api:*`), and chained commands (`;`, `&&`,
+  `|`, `$( )`). Use exact commands, or `Bash(git log:*)`-style rules.
+- The native engine only takes exact commands.
+- Without an approved list the worker keeps sending its heartbeat but takes no
+  cards; the log says `hiveflow worker allow <name>`.
+- `/worker import` (configured from the web) never brings permissions: it keeps
+  the ones approved on this machine, and asks if there are none.
+- `/worker auto <name> on`: no prompts at all for that worker. It asks you to
+  type the worker's name. A card is untrusted content: whoever can write on that
+  board can steer the agent. `/worker auto <name> off` goes back to the list.
+
 ### What happens on each card
 
 1. **Download.** `card.files` → `<cwd>/.hiveflow/cards/<cardId>/raw/`, with
@@ -395,8 +439,9 @@ Hiveflow stores no Claude token.
    to `.../out/` and print one `HF_ATTACH: /absolute/path` line per file to send
    back; the last line is still `RESULT: done|needs_human|error | note`.
    With `engine=claude`: `cd <cwd> && claude -p "<prompt>"
-   --dangerously-skip-permissions --output-format text`, killed by the same
-   `timeout` watchdog.
+   --allowedTools <approved list> --output-format text`, killed by the same
+   `timeout` watchdog. With `engine=native`: `hiveflow agent` with only that
+   list allowed (exact commands only).
 3. **Upload.** Each `HF_ATTACH` inside `out/` goes up with multipart
    (`/api/files/multipart/init` → PUT of each part → `complete`; `abort` on
    failure), is appended to `card.files` (the board is re-read right before,
@@ -498,7 +543,7 @@ Two homes, depending on the layer:
 
 | Key | Default | What for |
 |---|---|---|
-| `tool` / `mode` | auto / auto | Active CLI and mode (set by `/use` and `/mode`) |
+| `tool` / `mode` | auto / safe | Active CLI and mode (set by `/use` and `/mode`) |
 | `llm.provider/key/model` | — | API chat **and** native agent (set by `/llm`) |
 | `tickets.max_per_pass` | 3 | Tickets per cron pass |
 | `tickets.flood_threshold` | 8 | More pending = incident: pause and alert |
@@ -557,7 +602,7 @@ your API key.
 
 **The agent won't run `bash_exec`/`write_file` in a script**
 You're in `safe` mode without a TTY: mutating tools are rejected by design.
-Add `--yes` to the command, or pre-approve tools with `/permissions allow`.
+Pre-approve the exact commands with `/permissions allow`. For a worker: `/worker allow <name>`.
 
 **The cron does nothing**
 `/tickets cron status` shows the latest passes. Usual causes: no tickets in
