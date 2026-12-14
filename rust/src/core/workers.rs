@@ -6,7 +6,7 @@
 //! subida multipart → card.files (updateCard) + comentario.
 use crate::core::i18n::t;
 use crate::core::tickets::{self, alt, chomp, gets, read_p, rstr, rstr_empty, tostring, truthy, NULL};
-use crate::core::{api, config, prompts, tools, ui};
+use crate::core::{api, config, prompts, tools, ui, unattended};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -496,6 +496,7 @@ pub fn worker_add() -> i32 {
         config::set_value(&format!(".workers[\"{}\"]", name), w);
     }
     ui::ok(&crate::tr!("Worker '{}' created.", "Worker '{}' creado."; name));
+    unattended::approve_worker(&name, &engine);
     let inst0 = api::get(&format!("/app-instances/{board}"));
     send_heartbeat(&board, &inst0, &name, &every_s);
     let autoc = read_p(&format!("  {}", crate::tr!("Enable automatic runs every {} min now? [Y/n]: ", "¿Activar pasadas automáticas cada {} min ahora? [S/n]: "; every_s))).unwrap_or_default();
@@ -553,6 +554,7 @@ pub fn worker_show(n: &str) -> i32 {
     }
     let to = worker_get(n, ".timeout");
     println!("  Timeout:  {}s", if to.is_empty() { "900".into() } else { to });
+    println!("  {} {}", t("Permissions:", "Permisos:"), unattended::describe(n));
     println!();
     println!("  {}Playbook:{}", ui::BOLD, ui::RESET);
     for l in chomp(&worker_get(n, ".playbook")).split('\n') { println!("    {l}"); }
@@ -691,15 +693,22 @@ pub fn agent_card(name: &str, card: &Value) -> String {
             return printed.join("\n") + "\n";
         }
         let mut argv = vec!["-p".to_string(), prompt.clone()];
-        argv.extend(tools::tool_flags("claude", "auto").split_whitespace().map(String::from));
+        let perms = unattended::worker_perms(name);
+        if perms.auto {
+            argv.extend(tools::tool_flags("claude", "auto").split_whitespace().map(String::from));
+        } else {
+            argv.extend(unattended::claude_args(&perms.allow));
+        }
         argv.extend(["--output-format".to_string(), "text".to_string()]);
         // Windows: claude.cmd/.exe resuelto con which (en unix, igual que Command::new("claude")).
         cmd = crate::core::shell::command_with_args(crate::core::shell::program(tools::tool_bin("claude").unwrap()), &argv);
         cmd.current_dir(&cwd);
     } else {
         cmd = Command::new(std::env::current_exe().unwrap_or_else(|_| "hiveflow".into()));
-        cmd.arg("agent").arg("--yes").arg(&prompt);
-        cmd.env("CODER_YES", "1");
+        let perms = unattended::worker_perms(name);
+        cmd.arg("agent");
+        unattended::apply_native(&mut cmd, if perms.auto { "auto" } else { "list" }, &perms.allow, &format!("worker-{name}"));
+        cmd.arg(&prompt);
         cmd.env("TOOL_LOOP_MAX_ITERATIONS", std::env::var("HIVEFLOW_WORKER_MAX_ITER").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "40".into()));
         if newmode { cmd.current_dir(&cwd); }
     }
@@ -764,6 +773,11 @@ fn run_inner(name: &str) -> i32 {
     let paused = inst.get("data").and_then(|d| d.get("workerHeartbeats")).and_then(|h| h.get(name)).and_then(|e| e.get("paused")).cloned().unwrap_or(Value::Null);
     if paused == Value::Bool(true) {
         println!("[worker:{name}] {}", t("paused from the web — skipping this pass", "pausado desde la web — se salta esta pasada"));
+        return 0;
+    }
+    let perms = unattended::worker_perms(name);
+    if !perms.auto && !perms.approved {
+        println!("[worker:{name}] ⏸ {}", crate::tr!("permissions not approved — takes no cards until you run on this machine: hiveflow worker allow {}", "permisos sin aprobar — no toma cards hasta que corras en esta máquina: hiveflow worker allow {}"; name));
         return 0;
     }
     let mut pending = tickets::pending_ids(&inst, &trigger);
@@ -960,12 +974,21 @@ pub fn worker_import(b64: &str) -> i32 {
     if !eng.is_empty() { o.insert("engine".into(), json!(eng)); }
     if !cwd.is_empty() { o.insert("cwd".into(), json!(cwd)); }
     if !dl.is_empty() { o.insert("download_attachments".into(), json!(dl == "true")); }
+    // Los permisos no vienen de la web: se conservan los aprobados en esta máquina.
+    if let Some(prev) = worker_obj(&name).get("permissions").cloned() { o.insert("permissions".into(), prev); }
     config::set_value(&format!(".workers[\"{name}\"]"), w);
     ui::ok(&crate::tr!("Worker '{}' configured from the web.", "Worker '{}' configurado desde la web."; name));
     let b = rstr(&json["board_id"]);
     let ev = rstr(&or("every", json!(5)));
     let inst = api::get(&format!("/app-instances/{b}"));
     send_heartbeat(&b, &inst, &name, &ev);
+    if !unattended::worker_perms(&name).approved && !unattended::worker_perms(&name).auto {
+        if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
+            unattended::approve_worker(&name, &worker_engine(&name));
+        } else {
+            ui::warn(&crate::tr!("Approve its permissions on this machine before it takes cards: hiveflow worker allow {}", "Aprueba sus permisos en esta máquina antes de que tome cards: hiveflow worker allow {}"; name));
+        }
+    }
     let cron = match json.get("cron") { None => "true".to_string(), Some(v) => tostring(v) };
     if cron == "true" { worker_cron("on", &name); }
     // Primera pasada inmediata en segundo plano (proceso aparte, como el `( … ) &` de bash)
@@ -1115,7 +1138,21 @@ pub fn cmd(args: &[String]) -> i32 {
         "flows" => worker_flows(&a(0)),
         "flow" => worker_flow(&a(0), &a(1)),
         "cron" => worker_cron(rest.first().map(String::as_str).unwrap_or("status"), &a(1)),
-        _ => { ui::err(&t("Usage: /worker <add|list|show|set|rm|run|cron>", "Uso: /worker <add|list|show|set|rm|run|cron>")); 0 }
+        "allow" | "permissions" => {
+            let n = a(0);
+            if !worker_exists(&n) { ui::err(&t("Usage: /worker allow <name>", "Uso: /worker allow <nombre>")); return 1; }
+            unattended::approve_worker(&n, &worker_engine(&n))
+        }
+        "auto" => {
+            let n = a(0);
+            if !worker_exists(&n) { ui::err(&t("Usage: /worker auto <name> <on|off>", "Uso: /worker auto <nombre> <on|off>")); return 1; }
+            match a(1).as_str() {
+                "on" => unattended::set_worker_auto(&n, true),
+                "off" => unattended::set_worker_auto(&n, false),
+                _ => { ui::err(&t("Usage: /worker auto <name> <on|off>", "Uso: /worker auto <nombre> <on|off>")); 1 }
+            }
+        }
+        _ => { ui::err(&t("Usage: /worker <add|list|show|set|rm|run|cron|allow|auto>", "Uso: /worker <add|list|show|set|rm|run|cron|allow|auto>")); 0 }
     }
 }
 

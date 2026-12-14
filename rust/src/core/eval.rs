@@ -107,7 +107,7 @@ pub fn eval_run(limit: i64) -> i32 {
         tickets::wt_prepare_env(&path, &wt);
         let prompt = prompts::prompt("eval_fix", &[("REPO", repo.clone()), ("TITLE", title.clone()), ("DESC", desc.clone())])
             .unwrap_or_else(|| format!("Arregla este bug en '{repo}': {title} — {desc}. Escribe también un test que lo reproduzca. No hagas commit."));
-        tools::run_tool(&tool, &prompt, "auto", Some(&wt), tickets::agent_timeout(), false);
+        tools::run_tool(&tool, &prompt, crate::core::unattended::run_mode(), Some(&wt), tickets::agent_timeout(), false);
 
         let touched = tickets::changed_files(&wt, "");
         let n_touched = touched.len() as i64;

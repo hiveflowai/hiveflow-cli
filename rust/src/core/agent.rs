@@ -182,6 +182,8 @@ pub fn agent_env() -> bool {
 /// hf_agent_apply_mode: modo auto → CODER_YES=1; safe → CODER_YES=0.
 /// Un --yes explícito (CODER_YES=1) siempre gana.
 pub fn apply_mode() {
+    // Corrida sin terminal con lista cerrada (workers, /tickets): nunca auto.
+    if env("HIVEFLOW_UNATTENDED") == "list" { set("CODER_YES", "0"); return; }
     if env("CODER_YES") == "1" { return; }
     set("CODER_YES", if config::active_mode() == "auto" { "1" } else { "0" });
 }
@@ -474,14 +476,20 @@ mod tests {
         let _g = test_env_lock();
         clean();
         apply_mode();
-        assert_eq!(env("CODER_YES"), "1", "modo auto por defecto");
+        assert_eq!(env("CODER_YES"), "0", "modo safe por defecto");
+        std::env::remove_var("CODER_YES");
+        config::set(".mode", "auto");
+        apply_mode();
+        assert_eq!(env("CODER_YES"), "1");
         std::env::remove_var("CODER_YES");
         config::set(".mode", "safe");
-        apply_mode();
-        assert_eq!(env("CODER_YES"), "0");
         set("CODER_YES", "1");
         apply_mode();
         assert_eq!(env("CODER_YES"), "1", "--yes gana");
+        set("HIVEFLOW_UNATTENDED", "list");
+        apply_mode();
+        assert_eq!(env("CODER_YES"), "0", "lista desatendida gana a --yes");
+        std::env::remove_var("HIVEFLOW_UNATTENDED");
         clean();
     }
 }

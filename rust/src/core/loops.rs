@@ -143,7 +143,7 @@ pub fn loop_implement(wt: &Path, base: &str, repo: &str, tid: &str, title: &str,
             prompts::prompt("loop_retry", &[("REPO", repo.into()), ("ITER", iter.to_string()), ("MAX_ITER", max_iter.to_string()), ("PROGRESS", prog.clone()), ("FAILURES", failures.clone())])
                 .unwrap_or_else(|| format!("Intento {iter}/{max_iter} en '{repo}': los tests siguen en rojo. Progreso: {prog}. Salida real de tests: {failures}. Corrige el código (no debilites tests preexistentes), sin commit, actualiza .hf-progress.md."))
         };
-        let (rc, _) = tools::run_tool(tool, &prompt, "auto", Some(wt), tickets::agent_timeout(), false);
+        let (rc, _) = tools::run_tool(tool, &prompt, crate::core::unattended::run_mode(), Some(wt), tickets::agent_timeout(), false);
         if rc == 124 {
             ui::warn(&crate::tr!("[{}] iteration {}: the agent exceeded its timeout", "[{}] iteración {}: el agente excedió su timeout"; repo, iter));
             trace(tid, iter, "agent_timeout", &[]);

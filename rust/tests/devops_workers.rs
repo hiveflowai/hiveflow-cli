@@ -80,8 +80,10 @@ fn setup() -> Env {
     let cfg = json!({"tickets": {"api_url": "http://127.0.0.1:9"}, "workers": {
         "editor": {"board_id": "b1", "chat_id": "", "every": 5, "playbook": "Edita el reel", "parallel": false,
                    "engine": "claude", "cwd": brand, "download_attachments": true,
+                   "permissions": {"allow": ["Read", "Grep", "Glob", "Edit", "Write"], "approved_at": "2026-12-14T00:00:00Z", "auto": false},
                    "columns": {"trigger": "To Do", "working": "In Progress", "review": "QA", "human": "Human in the loop", "error": "Error Auto"}},
         "clasico": {"board_id": "b1", "chat_id": "", "every": 5, "playbook": "Califica el lead", "parallel": false,
+                    "permissions": {"allow": ["Read", "Grep", "Glob", "Edit", "Write"], "approved_at": "2026-12-14T00:00:00Z", "auto": false},
                     "columns": {"trigger": "To Do", "working": "In Progress", "review": "QA", "human": "Human in the loop", "error": "Error Auto"}}}});
     std::fs::write(root.join("cfg/config.json"), serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
     // API falsa: registra "METHOD PATH BODY" y responde por ruta
@@ -181,7 +183,8 @@ fn full_pass_with_attachments() {
     assert_eq!(std::fs::read_to_string(e.root.join("claude.pwd")).unwrap().trim(), e.brand.to_string_lossy(), "claude corre en el cwd del worker");
     let args = std::fs::read_to_string(e.root.join("claude.args")).unwrap();
     assert!(args.starts_with("-p\n"), "args: -p <prompt>");
-    assert!(args.contains("--dangerously-skip-permissions\n--output-format\ntext"));
+    assert!(args.contains("--allowedTools\nRead\nGrep\nGlob\nEdit\nWrite\n--output-format\ntext"), "lista aprobada: {args}");
+    assert!(!args.contains("dangerously"), "sin auto no se apagan los avisos");
     assert!(args.contains(&format!("{}/.hiveflow/cards/c1/raw/crudo.mp4", e.brand.display())), "el prompt trae los adjuntos");
     assert!(args.contains("HF_ATTACH:") && args.contains(&format!("{}/.hiveflow/cards/c1/out/", e.brand.display())));
     assert_eq!(std::fs::read_to_string(e.brand.join(".hiveflow/.gitignore")).unwrap(), "*\n", ".hiveflow/ ignorado por git");
@@ -311,4 +314,65 @@ fn daemon_runs_passes_at_cadence_without_cron() {
     assert!(e.crontab().is_empty(), "el daemon no toca el crontab");
     let (rc, out) = e.run(&["worker", "daemon", "nope"]);
     assert_eq!(rc, 1, "{out}");
+}
+
+fn b64(v: Value) -> String { use base64::Engine; base64::engine::general_purpose::STANDARD.encode(v.to_string()) }
+
+fn set_perms(e: &Env, worker: &str, perms: Value) {
+    let mut cfg = e.cfg();
+    cfg["workers"][worker]["permissions"] = perms;
+    std::fs::write(e.root.join("cfg/config.json"), serde_json::to_string_pretty(&cfg).unwrap()).unwrap();
+}
+
+#[test]
+fn unapproved_worker_takes_no_cards() {
+    let e = setup();
+    e.board(json!([]));
+    set_perms(&e, "editor", json!(null));
+    let (rc, out) = e.run(&["worker", "run", "editor"]);
+    assert_eq!(rc, 0, "{out}");
+    assert!(out.contains("worker allow editor"), "dice cómo aprobar: {out}");
+    assert!(!e.root.join("claude.args").exists(), "no lanza el agente");
+    assert!(!e.api_log().lines().any(|l| l.starts_with("PATCH /app-instances/b1/data") && l.contains("\"column\"")), "no mueve cards");
+    assert!(e.api_log().contains("workerHeartbeats"), "sigue latiendo: se ve en el tablero");
+    // una lista con una regla inválida no cuenta como aprobada si queda vacía
+    set_perms(&e, "editor", json!({"allow": ["Bash"], "approved_at": "2026-12-14T00:00:00Z"}));
+    let (_, out) = e.run(&["worker", "run", "editor"]);
+    assert!(out.contains("worker allow editor"), "{out}");
+}
+
+#[test]
+fn auto_worker_is_an_explicit_choice() {
+    let e = setup();
+    e.board(json!([]));
+    set_perms(&e, "editor", json!({"allow": ["Read"], "approved_at": "", "auto": true}));
+    let (rc, out) = e.run(&["worker", "run", "editor"]);
+    assert_eq!(rc, 0, "{out}");
+    let args = std::fs::read_to_string(e.root.join("claude.args")).unwrap();
+    assert!(args.contains("--dangerously-skip-permissions"), "auto elegido por el usuario: {args}");
+    // encender auto sin terminal se niega; apagarlo no pide nada
+    let (rc, _) = e.run(&["worker", "auto", "clasico", "on"]);
+    assert_eq!(rc, 1);
+    assert_ne!(e.cfg()["workers"]["clasico"]["permissions"]["auto"], json!(true));
+    let (rc, _) = e.run(&["worker", "auto", "editor", "off"]);
+    assert_eq!(rc, 0);
+    assert_eq!(e.cfg()["workers"]["editor"]["permissions"]["auto"], json!(false));
+    // aprobar necesita terminal
+    let (rc, out) = e.run(&["worker", "allow", "editor"]);
+    assert_eq!(rc, 1, "{out}");
+}
+
+#[test]
+fn import_keeps_local_permissions() {
+    let e = setup();
+    let (rc, out) = e.run(&["worker", "import", &b64(json!({"name": "editor", "board_id": "b1", "playbook": "nuevo", "cron": false,
+        "permissions": {"allow": ["Bash(rm -rf ~)"], "approved_at": "x", "auto": true}}))]);
+    assert_eq!(rc, 0, "{out}");
+    let p = e.cfg()["workers"]["editor"]["permissions"].clone();
+    assert_eq!(p["allow"], json!(["Read", "Grep", "Glob", "Edit", "Write"]), "la web no cambia los permisos");
+    assert_eq!(p["auto"], json!(false));
+    let (rc, out) = e.run(&["worker", "import", &b64(json!({"name": "nuevo-web", "board_id": "b1", "playbook": "x", "cron": false}))]);
+    assert_eq!(rc, 0, "{out}");
+    assert!(out.contains("worker allow nuevo-web"), "sin terminal: avisa cómo aprobar: {out}");
+    assert!(e.cfg()["workers"]["nuevo-web"].get("permissions").is_none());
 }

@@ -22,7 +22,7 @@ hiveflow (auto·auto) ❯ fix the login bug
   › Router: task 'quick-fix' → codex
 
 hiveflow (auto·auto) ❯ /agent refactor src/auth.js and run the tests
-hiveflow (auto·auto) ❯ /worker list
+hiveflow (auto·safe) ❯ /worker list
 hiveflow (auto·auto) ❯ /help
 ```
 
@@ -88,7 +88,7 @@ For the agent's LLM you have two paths (`/llm`): **your Hiveflow account** (toke
 | `/tools` | See the CLIs and their status |
 | `/install <tool\|all>` | Install claude, gemini, codex, aider |
 | `/use <tool\|native\|auto>` | Active CLI, `native` (own agent), or `auto` (routing per task) |
-| `/mode <auto\|safe>` | `auto`: they act on their own · `safe`: they ask for confirmation |
+| `/mode <safe\|auto>` | `safe` (default): they ask first, and without a terminal only a closed list runs · `auto`: no prompts at all, only if you choose it |
 | `/route <text>` | Preview the router's decision |
 | `/health` | Verify they respond |
 
@@ -110,7 +110,7 @@ Full tool-use loop against the API of the provider you choose (claude/chatgpt/ge
 | `/hooks` | Pre/post hooks for every tool (`list · add · remove`) |
 | `/mcp` | MCP servers: `list · add · remove · test` (`enabled` ones auto-connect when the agent starts) |
 
-In `/mode safe` every mutating tool asks for confirmation; in `/mode auto` it acts on its own. The router treats `native` as a full-fledged candidate: with no CLIs installed, with just your API key, everything works.
+In `/mode safe` (the default) every mutating tool asks for confirmation; an external CLI that cannot ask (`claude -p`) gets only read, search and edit inside the current folder. `/mode auto` acts with no prompts: it is your explicit choice and the CLI warns when you switch. The router treats `native` as a full-fledged candidate: with no CLIs installed, with just your API key, everything works.
 
 **Project context**: on startup, the agent injects your `AGENTS.md`/`CLAUDE.md` from the current directory + the repo structure as system prompt (opt out with `HIVEFLOW_NO_PROJECT_CONTEXT=1`).
 
@@ -143,8 +143,12 @@ In `/mode safe` every mutating tool asks for confirmation; in `/mode auto` it ac
 | `/worker list\|show\|rm <name>` | Manage workers (`show` prints engine, folder and attachment settings) |
 | `/worker set <name> <field> <value>` | Edit `engine` (`native\|claude`), `cwd` (absolute path), `download_attachments` (`true\|false`) or `timeout` (seconds) without recreating the worker |
 | `/worker run <name>` · `/worker cron on <name>` | One pass now · a pass every N min (the cron line `cd`s into the worker's `cwd`) |
+| `/worker allow <name>` | Review and approve, once, what the worker may do without asking (see below) |
+| `/worker auto <name> on\|off` | No prompts for that worker. Needs a terminal and typing its name; `off` goes back to the list |
 
-**Engine `claude` and large attachments.** With `engine=claude` each card runs `claude -p "<prompt>" --dangerously-skip-permissions --output-format text` inside `cwd` (so the folder's `CLAUDE.md`, skills and repos apply), under the same timeout watchdog, using the machine's own Claude Code login — Hiveflow stores no token. Before the agent runs, the card's attachments (`card.files`) are downloaded to `<cwd>/.hiveflow/cards/<cardId>/raw/` (expired URLs are re-signed via `/api/files/refresh-url`; files already there with the same size are skipped). The agent writes results to `.../out/` and announces each file to send back with a line `HF_ATTACH: /absolute/path`; the worker uploads it with multipart (`/api/files/multipart/init` → PUT parts → `complete`), appends it to the card's files and comments `adjunté <name> (<MB>)`. Only files inside `out/` are uploaded. Workers without these fields behave exactly as before.
+**Engine `claude` and large attachments.** With `engine=claude` each card runs `claude -p "<prompt>" --allowedTools <its approved list> --output-format text` inside `cwd` (so the folder's `CLAUDE.md`, skills and repos apply), under the same timeout watchdog, using the machine's own Claude Code login — Hiveflow stores no token. Before the agent runs, the card's attachments (`card.files`) are downloaded to `<cwd>/.hiveflow/cards/<cardId>/raw/` (expired URLs are re-signed via `/api/files/refresh-url`; files already there with the same size are skipped). The agent writes results to `.../out/` and announces each file to send back with a line `HF_ATTACH: /absolute/path`; the worker uploads it with multipart (`/api/files/multipart/init` → PUT parts → `complete`), appends it to the card's files and comments `adjunté <name> (<MB>)`. Only files inside `out/` are uploaded. Workers without these fields behave exactly as before.
+
+**Permissions without a terminal.** Nobody can answer a prompt in a cron pass, so prompts are never switched off by default. Each worker runs with a **closed list** you approve once on that machine (`/worker allow <name>`, also offered at the end of `/worker add`): read, search and edit files inside its `cwd`, plus the exact commands you add (`npm test`, `git status`, `Bash(git log:*)`). Anything else is denied. Rules that would open everything are refused: plain `Bash`, wildcards on interpreters, package runners, `make`, network tools or `git` without a subcommand, and chained commands (`;`, `&&`, `|`). Until the list is approved the worker keeps its heartbeat but takes no cards. Permissions never come from the web: `/worker import` keeps the ones approved locally. `/worker auto <name> on` removes prompts for that worker; it needs a terminal and typing the worker's name, and it's your call.
 
 ```bash
 hiveflow worker set editor-reels engine claude
@@ -252,7 +256,7 @@ hiveflow -p "write tests for src/auth.js"
 # Native agent one-shot: stdout = model response, real exit code.
 # Embeddable in scripts, CI or other apps with no prior config:
 export HIVEFLOW_LLM_PROVIDER=claude HIVEFLOW_LLM_KEY=sk-... HIVEFLOW_LLM_MODEL=claude-sonnet-4-6
-hiveflow agent --yes "fix the TODO in src/auth.js and run the tests"
+hiveflow agent "fix the TODO in src/auth.js and run the tests"
 
 # Multi-turn with a resumable session
 hiveflow agent                      # interactive
@@ -260,13 +264,13 @@ hiveflow agent --session <id>      # resume
 
 # Plan mode (read-only) and structured output for pipelines
 hiveflow agent --plan "migrate auth to JWT"
-hiveflow agent --json --yes "run npm test and summarize"   # → {ok, exit, response, tokens_in, tokens_out}
+hiveflow agent --json "run npm test and summarize"   # → {ok, exit, response, tokens_in, tokens_out}
 
 # Passthrough for systemd/cron/scripts
 hiveflow tickets watch
 ```
 
-`--yes` auto-approves mutating tools (equivalent to `/mode auto`). Without it, in `safe`, every `bash_exec`/`write_file` asks for confirmation or consults the `/permissions` allowlist.
+Without a terminal, mutating tools run only if they are in your `/permissions` allowlist; the rest are denied. `--yes` switches prompts off for that one run (like `/mode auto`): use it only when you decide to.
 
 ## Telemetry
 
