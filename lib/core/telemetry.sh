@@ -36,7 +36,7 @@ hf_telemetry_command_name() {
     --help|-h) echo help ;;
     -p|--print) echo print ;;
     agent|-agent|--agent) echo agent ;;
-    update|swarm|remote|agents|memory|soul|feed|ideas|goals|proactive|mail|env|loop|deploy|review|eval|intake|worker|blurb|tickets) echo "$1" ;;
+    update|swarm|remote|agents|memory|soul|brain|feed|ideas|goals|proactive|mail|env|loop|deploy|review|eval|intake|worker|blurb|tickets) echo "$1" ;;
     *) echo unknown ;;
   esac
 }

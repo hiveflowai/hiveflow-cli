@@ -168,6 +168,42 @@ c mail-help -- mail help
 c mail-unknown -- mail Abeja frobnicate
 c mail-noagent -- mail
 
+# ── brain ──
+c brain-ls -- brain ls
+c brain-ls-folder -- brain ls clients --org --limit 5
+c brain-ls-empty -- brain ls empty
+c brain-ls-tag -- brain ls --tag vip
+c brain-ls-json -- brain ls --json
+c brain-ls-badlimit -- brain ls --limit x
+c brain-search -- brain search new clients
+c brain-search-none -- brain search zzz
+c brain-search-json -- brain search new --json
+c brain-read -- brain read processes/onboarding
+c brain-read-raw -- brain read /processes/onboarding/ --raw
+c brain-read-private -- brain read "Mi nota" --private
+c brain-read-404 -- brain read missing
+c brain-write-file -- brain write sales/pricing --file "$fx/brain-note.md" --title Pricing --tags "a, b"
+c brain-write-stdin "line one" -- brain write sales/pricing --private
+c brain-write-append "one more line" -- brain write people/ana --append
+c brain-write-nofile -- brain write sales/pricing --file /nonexistent/x.md
+c brain-rm-y -- brain rm sales/pricing -y
+c brain-rm-private -- brain rm ideas --private -y
+c brain-rm-org -- brain rm clients/acme --org -y
+c brain-write-org -- brain write clients/acme --org --file "$fx/brain-note.md"
+c brain-rm-confirm "y" -- brain rm sales/pricing
+c brain-rm-cancel "n" -- brain rm sales/pricing
+c brain-rm-404 -- brain rm missing -y
+c brain-graph -- brain graph
+c brain-graph-empty -- brain graph --private
+c brain-graph-truncated -- brain graph --org
+c brain-help -- brain help
+c brain-nosub -- brain
+c brain-unknown -- brain frobnicate
+c brain-badscope -- brain ls --scope x
+HIVEFLOW_LANG=es c brain-es -- brain graph
+HIVEFLOW_LANG=es c brain-es-read -- brain read processes/onboarding
+CASE_CFG="$N" c brain-noauth -- brain ls
+
 # ── blurb / swarm ──
 c blurb-usage -- blurb
 c blurb-list -- blurb list
