@@ -17,7 +17,10 @@ fn brain_cli_suite() {
     assert!(e.last()["org"].is_null());
     has(&o, "clients/acme — Acme · 2026-12-01 · #client");
     has(&o, "ideas — Ideas · 2026-12-03 · private");
-    has(&o, "4 notes");
+    has(&o, "4 notes · 2 skills");
+    has(&o, "skills/pitch-deck — Pitch deck · 2026-11-20 · [skill]\n");
+    has(&o, "skills/brand-voice — Brand voice · 2026-11-15 · [brand skill] · private");
+    hasnt(&o, "#skill");
     let o = e.run(&["brain", "ls", "clients"]);
     assert_eq!(e.last_path(), "/api/brain/notes?folder=clients&scope=all&limit=50");
     has(&o, "Brain · clients/");
@@ -33,6 +36,13 @@ fn brain_cli_suite() {
     let o = e.run(&["brain", "ls", "--json"]);
     let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
     assert_eq!(j["notes"][0]["slug"], "clients/acme");
+    let sk = j["notes"].as_array().unwrap().iter().find(|n| n["slug"] == "skills/pitch-deck").unwrap();
+    assert_eq!((sk["source"].as_str(), sk["skillId"].as_str(), sk["skillKind"].as_str(), sk["readOnly"].as_bool()),
+        (Some("skill"), Some("sk0000000000000000000001"), Some("instructions"), Some(true)));
+    assert_eq!(sk["tags"], serde_json::json!(["skill", "instructions"]));
+    let o = e.run(&["brain", "ls", "skills"]);
+    hasnt(&o, "4 notes");
+    has(&o, "0 notes · 2 skills");
     assert_eq!(e.run(&["brain", "ls", "--limit", "abc"]).rc, 1);
     assert_eq!(e.run(&["brain", "ls", "--scope", "everything"]).rc, 1);
     e.run_with(&["brain", "ls"], &[("HIVEFLOW_ORG_ID", "org123")], None);
@@ -45,6 +55,10 @@ fn brain_cli_suite() {
     has(&o, "processes/onboarding — Onboarding");
     has(&o, "     Steps for new clients.");
     has(&o, "1 results");
+    has(&e.run(&["brain", "search", "warm"]), "skills/brand-voice — Brand voice · [brand skill]");
+    let o = e.run(&["brain", "search", "warm", "--json"]);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    assert_eq!((j["results"][0]["source"].as_str(), j["results"][0]["skillKind"].as_str()), (Some("skill"), Some("brand")));
     has(&e.run(&["brain", "search", "zzz"]), "Nothing in the Brain matches \"zzz\"");
     assert_eq!(e.run(&["brain", "search"]).rc, 1);
 
@@ -56,6 +70,23 @@ fn brain_cli_suite() {
     has(&o, "Steps for new clients. Owner: [[people/ana]].");
     has(&o, "Links: people/ana");
     has(&o, "Backlinks: clients/acme (Acme)");
+    let o = e.run(&["brain", "read", "clients/acme"]);
+    has(&o, "Backlinks: skills/pitch-deck (Pitch deck) [skill]");
+    hasnt(&o, "Skills app");
+    let o = e.run(&["brain", "read", "skills/pitch-deck"]);
+    assert_eq!(o.rc, 0);
+    has(&o, "skills/pitch-deck · skill, read-only · organization · updated 2026-11-20");
+    has(&o, "Edit it in the Skills app: https://app.hiveflow.ai/dashboard/skills?edit=sk0000000000000000000001");
+    has(&o, "How to build a pitch deck");
+    let o = e.run_with(&["brain", "read", "skills/brand-voice"], &[("HIVEFLOW_APP_URL", "http://localhost:3000/")], None);
+    has(&o, "skills/brand-voice · brand skill, read-only · private");
+    has(&o, "http://localhost:3000/dashboard/skills?edit=sk0000000000000000000002");
+    let o = e.run_with(&["brain", "read", "skills/pitch-deck"], &[("HIVEFLOW_LANG", "es")], None);
+    has(&o, "skill, solo lectura");
+    has(&o, "Edítala en la app Skills");
+    let o = e.run(&["brain", "read", "skills/pitch-deck", "--json"]);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    assert_eq!(j["note"]["readOnly"], true);
     let o = e.run(&["brain", "read", "processes/onboarding", "--raw"]);
     assert_eq!(o.stdout, "Steps for new clients. Owner: [[people/ana]].\n");
     e.run(&["brain", "read", "ideas", "--private"]);
@@ -91,6 +122,18 @@ fn brain_cli_suite() {
     assert_eq!(o.rc, 1);
     has(&o, "over 200 KB");
     assert_eq!(e.run(&["brain", "write"]).rc, 1);
+    let o = e.run_with(&["brain", "write", "skills/pitch-deck"], &[], Some("x"));
+    assert_eq!(o.rc, 1, "write on a skill fails");
+    assert_eq!(e.last_mp(), "PUT /api/brain/notes/skills/pitch-deck");
+    has(&o, "skills/pitch-deck is a skill: skills are read-only in the Brain");
+    has(&o, "Edit it in the Skills app: https://app.hiveflow.ai/dashboard/skills?edit=sk0000000000000000000001");
+    hasnt(&o, "update_skill");
+    let o = e.run_with(&["brain", "write", "skills/new-one"], &[], Some("x"));
+    assert_eq!(o.rc, 1);
+    has(&o, "The skills/ folder is read-only");
+    has(&o, "Create the skill in the Skills app (https://app.hiveflow.ai/dashboard/skills)");
+    let o = e.run_with(&["brain", "write", "skills/pitch-deck"], &[("HIVEFLOW_LANG", "es")], Some("x"));
+    has(&o, "skills/pitch-deck es una skill: las skills son de solo lectura en el Cerebro");
 
     // ── rm ──
     assert_eq!(e.run(&["brain", "rm", "sales/pricing"]).rc, 1, "no answer cancels");
@@ -102,6 +145,10 @@ fn brain_cli_suite() {
     e.run(&["brain", "rm", "diario-personal", "--private", "-y"]);
     assert_eq!(e.last_mp(), "DELETE /api/brain/notes/diario-personal?scope=private");
     assert_eq!(e.run(&["brain", "rm", "sales/pricing", "-y"]).rc, 1);
+    let o = e.run(&["brain", "rm", "skills/brand-voice", "-y"]);
+    assert_eq!(o.rc, 1, "rm on a skill fails");
+    has(&o, "skills/brand-voice is a skill: skills are read-only in the Brain");
+    has(&o, "dashboard/skills?edit=sk0000000000000000000002");
     let o = e.run_with(&["brain", "write", "people/ana", "--append"], &[], Some("more"));
     assert_eq!(e.last()["body"]["append"], true);
     has(&o, "Appended to people/ana");
@@ -114,14 +161,17 @@ fn brain_cli_suite() {
     let o = e.run(&["brain", "graph"]);
     assert_eq!(o.rc, 0);
     assert_eq!(e.last_path(), "/api/brain/graph");
-    has(&o, "Brain graph · 4 notes · 2 links · 3 folders");
+    has(&o, "Brain graph · 4 notes · 2 skills · 3 links · 4 folders");
     has(&o, "    processes/onboarding — Onboarding (2)");
-    has(&o, "Orphans (no links in or out): 1");
-    has(&o, "Folders: (root) (1), clients (1), people (1), processes (1)");
+    has(&o, "    skills/pitch-deck — Pitch deck (1) · [skill]");
+    has(&o, "Orphans (no links in or out): 2");
+    has(&o, "Folders: skills (2), (root) (1), clients (1), people (1), processes (1)");
+    has(&e.run(&["brain", "graph", "--org"]), "Brain graph · 3 notes · 1 skills · 3 links · 4 folders");
     has(&e.run_with(&["brain", "graph"], &[("HIVEFLOW_ORG_ID", "bare")], None), "Brain graph · 4 notes");
     let o = e.run(&["brain", "graph", "--json"]);
     let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
-    assert_eq!(j["nodes"].as_array().unwrap().len(), 4);
+    assert_eq!(j["nodes"].as_array().unwrap().len(), 6);
+    assert_eq!(j["nodes"].as_array().unwrap().iter().filter(|n| n["source"] == "skill").count(), 2);
 
     // ── misc ──
     has(&e.run(&["brain"]), "hiveflow brain search <text>");

@@ -15,6 +15,12 @@
 # names (your private one first, then the organization's); write creates an
 # organization note when there is none.
 #
+# Skills: the backend shows every skill you see in Skills as a read-only note in
+# skills/ ({source: "skill", skillId, skillKind, readOnly: true}, tags [skill,
+# kind]). ls/search/graph mark them, read says how to edit them (the Skills app,
+# ${HIVEFLOW_APP_URL:-https://app.hiveflow.ai}/dashboard/skills?edit=<id>), and
+# write/rm on one answer 409 brain.read_only_skill, shown as a plain error.
+#
 # API: ${HIVEFLOW_API_URL}/api/brain/… (notes, search, graph). Answers may come
 # wrapped in {success, data} or bare; both work. Org: the active one of your
 # account; HIVEFLOW_ORG_ID=<id> picks another. Requests go through _hf_mem_req
@@ -28,7 +34,41 @@ _hf_brain_path() {
   jq -rn --arg s "$1" '$s | sub("^/+"; "") | sub("/+$"; "") | split("/") | map(@uri) | join("/")'
 }
 
+# jq helpers for skills (needs --arg sk / --arg sbrand, see _hf_brain_jq):
+# isskill, the [skill] label and the tags without the [skill, kind] the backend adds.
+_HF_BRAIN_DEFS='def isskill: (.source // "") == "skill";
+  def skilllabel: if .skillKind == "brand" then $sbrand else $sk end;
+  def ntags: if isskill then ((.tags // []) - ["skill", (.skillKind // "")]) else (.tags // []) end;
+  def nt: if (ntags | length) > 0 then " · #" + (ntags | join(" #")) else "" end;'
+
+# _hf_brain_jq <filter> [jq options…]: jq with the skill helpers and labels.
+_hf_brain_jq() {
+  local f="$1"; shift
+  jq "$@" --arg sk "[skill]" --arg sbrand "$(hf_t "[brand skill]" "[skill de marca]")" "$_HF_BRAIN_DEFS $f"
+}
+
+# Where a skill is edited: the Skills app of the web app.
+_hf_brain_skills_url() {
+  local u="${HIVEFLOW_APP_URL:-https://app.hiveflow.ai}"
+  printf '%s/dashboard/skills%s' "${u%/}" "${1:+?edit=$1}"
+}
+
 _hf_brain_fail() {
+  # 409 brain.read_only_skill: write/rm on a skill (or under skills/)
+  if [ "$HF_MEM_CODE" = "409" ] && [ "$(printf '%s' "$HF_MEM_BODY" | jq -r '.code // empty' 2>/dev/null)" = "brain.read_only_skill" ]; then
+    local sid sslug
+    sid="$(printf '%s' "$HF_MEM_BODY" | jq -r '.skillId // empty' 2>/dev/null)"
+    sslug="$(printf '%s' "$HF_MEM_BODY" | jq -r '.slug // empty' 2>/dev/null)"
+    [ -z "$sslug" ] && sslug="${HF_BRAIN_SLUG:-}"
+    if [ -n "$sid" ]; then
+      hf_err "$(hf_t "$sslug is a skill: skills are read-only in the Brain" "$sslug es una skill: las skills son de solo lectura en el Cerebro")"
+      hf_dim "$(hf_t "Edit it in the Skills app: $(_hf_brain_skills_url "$sid")" "Edítala en la app Skills: $(_hf_brain_skills_url "$sid")")"
+    else
+      hf_err "$(hf_t "The skills/ folder is read-only: it holds the organization's skills" "La carpeta skills/ es de solo lectura: ahí están las skills de la organización")"
+      hf_dim "$(hf_t "Create the skill in the Skills app ($(_hf_brain_skills_url)) or save the note in another folder" "Crea la skill en la app Skills ($(_hf_brain_skills_url)) o guarda la nota en otra carpeta")"
+    fi
+    return 1
+  fi
   if [ "$HF_MEM_CODE" = "404" ] && [ -z "$(printf '%s' "$HF_MEM_BODY" | jq -r '.message // .error // empty' 2>/dev/null)" ]; then
     hf_err "$(hf_t "This backend does not have the Brain yet (HTTP 404)" "Este backend aún no tiene el Cerebro (HTTP 404)")"
     return 1
@@ -60,14 +100,19 @@ hf_brain_ls() {
     echo ""
     return 0
   fi
-  printf '%s' "$data" | jq -r --arg priv "$(hf_t "private" "privada")" '
+  printf '%s' "$data" | _hf_brain_jq '
     (.notes // [])[] |
     "  " + (.slug // "?") + (if (.title // "") != "" and .title != .slug then " — " + .title else "" end) +
     " · " + ((.updatedAt // "") | .[0:10]) +
-    (if .visibility == "private" then " · " + $priv else "" end) +
-    (if ((.tags // []) | length) > 0 then " · #" + ((.tags // []) | join(" #")) else "" end)'
+    (if isskill then " · " + skilllabel else "" end) +
+    (if .visibility == "private" then " · " + $priv else "" end) + nt' -r --arg priv "$(hf_t "private" "privada")"
   echo ""
-  hf_dim "$n $(hf_t "notes" "notas")"
+  local k; k="$(printf '%s' "$data" | _hf_brain_jq '(.notes // []) | map(select(isskill)) | length' -r)"
+  if [ "${k:-0}" != "0" ]; then
+    hf_dim "$((n - k)) $(hf_t "notes" "notas") · $k skills"
+  else
+    hf_dim "$n $(hf_t "notes" "notas")"
+  fi
   local next; next="$(printf '%s' "$data" | jq -r '.nextCursor // empty')"
   if [ -n "$next" ]; then
     hf_dim "$(hf_t "More: hiveflow brain ls${folder:+ $folder} --cursor $next" "Más: hiveflow brain ls${folder:+ $folder} --cursor $next")"
@@ -89,10 +134,11 @@ hf_brain_search() {
     echo ""
     return 0
   fi
-  printf '%s' "$data" | jq -r '
+  printf '%s' "$data" | _hf_brain_jq '
     (.results // [])[] |
     "  " + (.slug // "?") + (if (.title // "") != "" and .title != .slug then " — " + .title else "" end) +
-    (if (.snippet // "") != "" then "\n     " + (.snippet | gsub("[\t\n\r]+"; " ")) else "" end)'
+    (if isskill then " · " + skilllabel else "" end) +
+    (if (.snippet // "") != "" then "\n     " + (.snippet | gsub("[\t\n\r]+"; " ")) else "" end)' -r
   echo ""
   hf_dim "$n $(hf_t "results" "resultados")"
   echo ""
@@ -108,17 +154,23 @@ hf_brain_read() {
   if [ "$raw" = 1 ]; then printf '%s\n' "$data" | jq -r '.note.body // ""'; return 0; fi
   echo ""
   echo -e "  ${HF_C_BOLD}$(printf '%s' "$data" | jq -r '.note.title // .note.slug // "?"')${HF_C_RESET}"
-  hf_dim "$(printf '%s' "$data" | jq -r --arg priv "$(hf_t "private" "privada")" --arg org "$(hf_t "organization" "organización")" \
-    --arg upd "$(hf_t "updated" "actualizada")" '
-    .note | (.slug // "?") + " · " + (if .visibility == "private" then $priv else $org end) +
-    (if (.updatedAt // "") != "" then " · " + $upd + " " + (.updatedAt | .[0:10]) else "" end) +
-    (if ((.tags // []) | length) > 0 then " · #" + ((.tags // []) | join(" #")) else "" end)')"
+  hf_dim "$(printf '%s' "$data" | _hf_brain_jq '
+    .note | (.slug // "?") + (if isskill then " · " + (if .skillKind == "brand" then $robrand else $ro end) else "" end) +
+    " · " + (if .visibility == "private" then $priv else $org end) +
+    (if (.updatedAt // "") != "" then " · " + $upd + " " + (.updatedAt | .[0:10]) else "" end) + nt' -r \
+    --arg priv "$(hf_t "private" "privada")" --arg org "$(hf_t "organization" "organización")" --arg upd "$(hf_t "updated" "actualizada")" \
+    --arg ro "$(hf_t "skill, read-only" "skill, solo lectura")" --arg robrand "$(hf_t "brand skill, read-only" "skill de marca, solo lectura")")"
+  if printf '%s' "$data" | jq -e '(.note.source // "") == "skill"' >/dev/null 2>&1; then
+    local sid; sid="$(printf '%s' "$data" | jq -r '.note.skillId // empty')"
+    hf_dim "$(hf_t "Edit it in the Skills app: $(_hf_brain_skills_url "$sid")" "Edítala en la app Skills: $(_hf_brain_skills_url "$sid")")"
+  fi
   echo ""
   printf '%s\n' "$data" | jq -r '.note.body // ""'
   echo ""
   local links back
   links="$(printf '%s' "$data" | jq -r '(.note.links // []) | join(", ")')"
-  back="$(printf '%s' "$data" | jq -r '(.backlinks // []) | map(.slug + (if (.title // "") != "" and .title != .slug then " (" + .title + ")" else "" end)) | join(", ")')"
+  back="$(printf '%s' "$data" | _hf_brain_jq '(.backlinks // []) | map(.slug + (if (.title // "") != "" and .title != .slug then " (" + .title + ")" else "" end) +
+    (if isskill then " " + $sk else "" end)) | join(", ")' -r)"
   [ -n "$links" ] && hf_dim "$(hf_t "Links" "Enlaces"): $links"
   [ -n "$back" ] && hf_dim "$(hf_t "Backlinks" "Enlazada desde"): $back"
   [ -n "$links$back" ] && echo ""
@@ -152,6 +204,7 @@ hf_brain_write() {
     (if $tags != "" then {tags: ($tags | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")))} else {} end) +
     (if $v != "" then {visibility: $v} else {} end) + (if $a == "1" then {append: true} else {} end)')"
   rm -f "$tmp"
+  HF_BRAIN_SLUG="$slug"
   _hf_mem_req PUT "brain/notes/$(_hf_brain_path "$slug")" "$body" || { _hf_brain_fail; return 1; }
   local saved saved_vis
   saved="$(printf '%s' "$HF_MEM_BODY" | jq -r "$_HF_BRAIN_UNWRAP | (.note // .) | .slug // empty" 2>/dev/null)"
@@ -175,6 +228,7 @@ hf_brain_rm() {
     read -r -p "  $(hf_t "Delete note $slug? [y/N] " "¿Borrar la nota $slug? [s/N] ")" ans || ans=""
     case "$ans" in y|Y|yes|s|S|si|sí) ;; *) hf_dim "$(hf_t "Cancelled" "Cancelado")"; return 1 ;; esac
   fi
+  HF_BRAIN_SLUG="$slug"
   _hf_mem_req DELETE "brain/notes/$(_hf_brain_path "$slug")$q" || { _hf_brain_fail; return 1; }
   hf_ok "$(hf_t "Note $slug deleted" "Nota $slug borrada")"
 }
@@ -186,27 +240,30 @@ hf_brain_graph() {
   data="$(printf '%s' "$HF_MEM_BODY" | jq -c "$_HF_BRAIN_UNWRAP" 2>/dev/null)"
   [ "$json" = 1 ] && { printf '%s\n' "$data" | jq '.'; return 0; }
   local head
-  head="$(printf '%s' "$data" | jq -r --arg title "$(hf_t "Brain graph" "Grafo del cerebro")" --arg notes "$(hf_t "notes" "notas")" \
-    --arg links "$(hf_t "links" "enlaces")" --arg folders "$(hf_t "folders" "carpetas")" '
-    (.nodes // []) as $n |
-    $title + " · \($n | length) " + $notes + " · \((.edges // []) | length) " + $links +
-    " · \($n | map(.folder // "") | map(select(. != "")) | unique | length) " + $folders')"
+  head="$(printf '%s' "$data" | _hf_brain_jq '
+    (.nodes // []) as $n | ($n | map(select(isskill)) | length) as $k |
+    $title + " · \(($n | length) - $k) " + $notes + (if $k > 0 then " · \($k) skills" else "" end) +
+    " · \((.edges // []) | length) " + $links +
+    " · \($n | map(.folder // "") | map(select(. != "")) | unique | length) " + $folders' -r \
+    --arg title "$(hf_t "Brain graph" "Grafo del cerebro")" --arg notes "$(hf_t "notes" "notas")" \
+    --arg links "$(hf_t "links" "enlaces")" --arg folders "$(hf_t "folders" "carpetas")")"
   echo ""
   echo -e "  ${HF_C_BOLD}${head}${HF_C_RESET}"
   echo ""
-  printf '%s' "$data" | jq -r \
-    --arg most "$(hf_t "Most connected" "Más conectadas")" --arg orph "$(hf_t "Orphans (no links in or out)" "Huérfanas (sin enlaces)")" \
-    --arg fl "$(hf_t "Folders" "Carpetas")" --arg root "$(hf_t "(root)" "(raíz)")" --arg empty "$(hf_t "The Brain is empty" "El cerebro está vacío")" '
+  printf '%s' "$data" | _hf_brain_jq '
     (.nodes // []) as $n |
     ($n | map(.folder // "") | group_by(.) | map({f: .[0], c: length}) | sort_by(-.c, .f)) as $fs |
     if ($n | length) == 0 then "  " + $empty else
       ("  " + $most),
       ($n | map(select((.degree // 0) > 0)) | sort_by(-(.degree // 0), .id) | .[0:10][] |
-        "    " + .id + (if (.title // "") != "" and .title != .id then " — " + .title else "" end) + " (\(.degree))"),
+        "    " + .id + (if (.title // "") != "" and .title != .id then " — " + .title else "" end) + " (\(.degree))" +
+        (if isskill then " · " + skilllabel else "" end)),
       "",
       ("  " + $orph + ": \($n | map(select((.degree // 0) == 0)) | length)"),
       ("  " + $fl + ": " + ($fs | map((if .f == "" then $root else .f end) + " (\(.c))") | join(", ")))
-    end'
+    end' -r \
+    --arg most "$(hf_t "Most connected" "Más conectadas")" --arg orph "$(hf_t "Orphans (no links in or out)" "Huérfanas (sin enlaces)")" \
+    --arg fl "$(hf_t "Folders" "Carpetas")" --arg root "$(hf_t "(root)" "(raíz)")" --arg empty "$(hf_t "The Brain is empty" "El cerebro está vacío")"
   if printf '%s' "$data" | jq -e '.truncated == true' >/dev/null 2>&1; then
     echo ""
     hf_dim "$(hf_t "The graph is truncated (only the most recent notes)" "El grafo viene recortado (solo las notas más recientes)")"
@@ -231,12 +288,14 @@ hf_brain_help() {
   echo "  --limit N           $(hf_t "ls and search: how many" "ls y search: cuántas")"
   echo "  --json              $(hf_t "raw JSON" "JSON tal cual")"
   hf_dim "$(hf_t "Organization: your active one; HIVEFLOW_ORG_ID=<id> picks another." "Organización: la activa; HIVEFLOW_ORG_ID=<id> elige otra.")"
+  hf_dim "$(hf_t "skills/ holds your skills [skill], read-only: edit them in the Skills app." "skills/ tiene tus skills [skill], de solo lectura: edítalas en la app Skills.")"
   echo ""
 }
 
 # hf_brain_cmd <sub> [args…]
 hf_brain_cmd() {
   local sub="" scope="" yes=0 json=0 raw=0 append=0 limit="" cursor="" file="" title="" tags="" tag="" pos=()
+  HF_BRAIN_SLUG=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --private) scope=private ;;

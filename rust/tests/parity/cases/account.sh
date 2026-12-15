@@ -203,6 +203,15 @@ c brain-badscope -- brain ls --scope x
 HIVEFLOW_LANG=es c brain-es -- brain graph
 HIVEFLOW_LANG=es c brain-es-read -- brain read processes/onboarding
 CASE_CFG="$N" c brain-noauth -- brain ls
+c brain-skill-read -- brain read skills/pitch-deck
+HIVEFLOW_LANG=es c brain-skill-read-es -- brain read skills/pitch-deck
+c brain-skill-write "x" -- brain write skills/pitch-deck
+c brain-skill-write-folder "x" -- brain write skills/new-one
+HIVEFLOW_LANG=es c brain-skill-write-es "x" -- brain write skills/pitch-deck
+c brain-skill-rm -- brain rm skills/pitch-deck -y
+HIVEFLOW_APP_URL=http://localhost:3000/ c brain-skill-rm-appurl -- brain rm skills/pitch-deck -y
+HIVEFLOW_LANG=es c brain-skill-ls-es -- brain ls
+HIVEFLOW_LANG=es c brain-skill-search-es -- brain search new
 
 # ── blurb / swarm ──
 c blurb-usage -- blurb
