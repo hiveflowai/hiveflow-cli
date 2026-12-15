@@ -1,5 +1,85 @@
 [
  {
+  "method": "GET",
+  "path": "^/api/brain/notes/skills/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "note": {
+     "slug": "skills/pitch-deck",
+     "title": "Pitch deck",
+     "body": "How to build a pitch deck.\n\nUse [[clients/acme]].",
+     "tags": [
+      "skill",
+      "instructions"
+     ],
+     "visibility": "org",
+     "folder": "skills",
+     "links": [
+      "clients/acme"
+     ],
+     "createdAt": "2026-11-01T09:00:00.000Z",
+     "updatedAt": "2026-11-20T09:00:00.000Z",
+     "updatedBy": null,
+     "updatedByName": null,
+     "source": "skill",
+     "skillId": "64aa00000000000000000001",
+     "skillKind": "instructions",
+     "readOnly": true
+    },
+    "backlinks": [
+     {
+      "slug": "clients/acme",
+      "title": "Acme"
+     },
+     {
+      "slug": "skills/brand-voice",
+      "title": "Brand voice",
+      "source": "skill",
+      "skillId": "64aa00000000000000000002"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "PUT",
+  "path": "^/api/brain/notes/skills/pitch-deck",
+  "status": 409,
+  "body": {
+   "success": false,
+   "code": "brain.read_only_skill",
+   "message": "\"skills/pitch-deck\" is the skill \"Pitch deck\": skills are read-only in the brain.",
+   "skillId": "64aa00000000000000000001",
+   "slug": "skills/pitch-deck"
+  }
+ },
+ {
+  "method": "PUT",
+  "path": "^/api/brain/notes/skills/",
+  "status": 409,
+  "body": {
+   "success": false,
+   "code": "brain.read_only_skill",
+   "message": "The skills/ folder holds the organization's skills and is read-only.",
+   "skillId": null,
+   "slug": "skills/new-one"
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/brain/notes/skills/",
+  "status": 409,
+  "body": {
+   "success": false,
+   "code": "brain.read_only_skill",
+   "message": "read-only skill",
+   "skillId": "64aa00000000000000000001",
+   "slug": "skills/pitch-deck"
+  }
+ },
+ {
   "method": "PUT",
   "path": "^/api/brain/notes/people/ana",
   "status": 200,
@@ -55,6 +135,38 @@
       "folder": "",
       "updatedAt": "2026-12-03T08:00:00.000Z",
       "excerpt": "x"
+     },
+     {
+      "slug": "skills/pitch-deck",
+      "title": "Pitch deck",
+      "visibility": "org",
+      "tags": [
+       "skill",
+       "instructions"
+      ],
+      "folder": "skills",
+      "updatedAt": "2026-11-20T09:00:00.000Z",
+      "excerpt": "How to",
+      "source": "skill",
+      "skillId": "64aa00000000000000000001",
+      "skillKind": "instructions",
+      "readOnly": true
+     },
+     {
+      "slug": "skills/brand-voice",
+      "title": "Brand voice",
+      "visibility": "private",
+      "tags": [
+       "skill",
+       "brand"
+      ],
+      "folder": "skills",
+      "updatedAt": "2026-11-15T09:00:00.000Z",
+      "excerpt": "Tone",
+      "source": "skill",
+      "skillId": "64aa00000000000000000002",
+      "skillKind": "brand",
+      "readOnly": true
      }
     ],
     "nextCursor": "c2"
@@ -99,6 +211,12 @@
      {
       "slug": "x",
       "title": "x"
+     },
+     {
+      "slug": "skills/pitch-deck",
+      "title": "Pitch deck",
+      "source": "skill",
+      "skillId": "64aa00000000000000000001"
      }
     ]
    }
@@ -170,6 +288,17 @@
       "title": "ideas",
       "snippet": "",
       "score": 1
+     },
+     {
+      "slug": "skills/brand-voice",
+      "title": "Brand voice",
+      "visibility": "private",
+      "score": 0.5,
+      "snippet": "Tone: warm",
+      "source": "skill",
+      "skillId": "64aa00000000000000000002",
+      "skillKind": "brand",
+      "readOnly": true
      }
     ]
    }
@@ -247,6 +376,28 @@
       "folder": "",
       "visibility": "private",
       "degree": 0
+     },
+     {
+      "id": "skills/pitch-deck",
+      "title": "Pitch deck",
+      "folder": "skills",
+      "visibility": "org",
+      "degree": 3,
+      "source": "skill",
+      "skillId": "64aa00000000000000000001",
+      "skillKind": "instructions",
+      "readOnly": true
+     },
+     {
+      "id": "skills/brand-voice",
+      "title": "Brand voice",
+      "folder": "skills",
+      "visibility": "private",
+      "degree": 0,
+      "source": "skill",
+      "skillId": "64aa00000000000000000002",
+      "skillKind": "brand",
+      "readOnly": true
      }
     ],
     "edges": [

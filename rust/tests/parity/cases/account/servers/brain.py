@@ -1,6 +1,8 @@
 # Fake /api/brain backend (contract v1: notes, search, graph) shared by
 # tests/test_brain_cli.sh and rust/tests/account_brain.rs.
 # Answers wrapped in {success, data}; with X-Organization-Id: bare the graph comes bare.
+# Skills (contract of hiveflow-backend feat/brain-skills): read-only notes in skills/ with
+# source 'skill', skillId, skillKind, readOnly; PUT/DELETE under skills/ → 409 brain.read_only_skill.
 import http.server, json, re, sys, urllib.parse
 
 def slugify(s):
@@ -18,6 +20,19 @@ notes = [
     mk('people/ana', 'Ana', 'Sales lead.'),
     mk('ideas', 'Ideas', 'Private scratchpad', vis='private', upd='2026-12-03T08:00:00.000Z'),
 ]
+
+def skill(slug, title, body, kind, sid, vis='org', upd='2026-11-20T09:00:00.000Z'):
+    n = mk(slug, title, body, vis, ['skill', kind], upd)
+    n.update({'folder': 'skills', 'source': 'skill', 'skillId': sid, 'skillKind': kind, 'readOnly': True, 'updatedBy': None})
+    return n
+
+skills = [
+    skill('skills/pitch-deck', 'Pitch deck', 'How to build a pitch deck for [[clients/acme]].', 'instructions', 'sk0000000000000000000001'),
+    skill('skills/brand-voice', 'Brand voice', 'Tone: warm and direct.', 'brand', 'sk0000000000000000000002', vis='private',
+          upd='2026-11-15T09:00:00.000Z'),
+]
+SKILL_KEYS = ('source', 'skillId', 'skillKind', 'readOnly')
+def extra(x): return {k: x[k] for k in SKILL_KEYS if k in x}
 
 def folder(slug): return slug.rsplit('/', 1)[0] if '/' in slug else ''
 
@@ -42,28 +57,34 @@ class H(http.server.BaseHTTPRequestHandler):
         if method == 'GET' and p == '/api/brain/notes':
             fo = q.get('folder', '')
             out = [{'slug': x['slug'], 'title': x['title'], 'visibility': x['visibility'], 'tags': x['tags'],
-                    'folder': folder(x['slug']), 'updatedAt': x['updatedAt'], 'excerpt': x['body'][:40]}
-                   for x in notes if in_scope(x, scope) and (not fo or x['slug'].startswith(fo.strip('/') + '/'))
+                    'folder': folder(x['slug']), 'updatedAt': x['updatedAt'], 'excerpt': x['body'][:40], **extra(x)}
+                   for x in notes + skills if in_scope(x, scope) and (not fo or x['slug'].startswith(fo.strip('/') + '/'))
                    and (not q.get('tag') or q['tag'] in x['tags'])]
             lim = int(q.get('limit', '50'))
             nxt = 'c2' if len(out) > lim else None
             return self.reply(200, {'notes': out[:lim], 'nextCursor': nxt})
         if method == 'GET' and p == '/api/brain/search':
             t = q.get('q', '').lower()
-            res = [{'slug': x['slug'], 'title': x['title'], 'snippet': x['body'][:60], 'score': 1.5}
-                   for x in notes if t in (x['title'] + ' ' + x['body']).lower()]
+            res = [{'slug': x['slug'], 'title': x['title'], 'snippet': x['body'][:60], 'score': 1.5, **extra(x)}
+                   for x in notes + skills if t in (x['title'] + ' ' + x['body']).lower()]
             return self.reply(200, {'results': res[:int(q.get('limit', '20'))]})
         if method == 'GET' and p == '/api/brain/graph':
-            vis = [x for x in notes if in_scope(x, scope)]
+            vis = [x for x in notes + skills if in_scope(x, scope)]
             slugs = {x['slug'] for x in vis}
             edges = [{'source': x['slug'], 'target': l} for x in vis for l in x['links'] if l in slugs]
             deg = {s: 0 for s in slugs}
             for e in edges: deg[e['source']] += 1; deg[e['target']] += 1
             nodes = [{'id': x['slug'], 'title': x['title'], 'folder': folder(x['slug']), 'visibility': x['visibility'],
-                      'degree': deg[x['slug']]} for x in vis]
+                      'degree': deg[x['slug']], **extra(x)} for x in vis]
             return self.reply(200, {'nodes': nodes, 'edges': edges}, wrap=(self.headers.get('X-Organization-Id') != 'bare'))
         if p.startswith('/api/brain/notes/'):
             slug = urllib.parse.unquote(p[len('/api/brain/notes/'):])
+            if method in ('PUT', 'DELETE') and slug.startswith('skills/'):
+                sk = next((x for x in skills if x['slug'] == slug), None)
+                msg = (f'"{slug}" is the skill "{sk["title"]}": skills are read-only in the brain.' if sk
+                       else 'The skills/ folder holds the organization\'s skills and is read-only.')
+                return self.reply(409, {'success': False, 'code': 'brain.read_only_skill', 'message': msg,
+                                        'skillId': sk['skillId'] if sk else None, 'slug': slug})
             if method == 'PUT':
                 vis = (body or {}).get('visibility', 'org')
                 slug = slugify(slug)
@@ -73,11 +94,12 @@ class H(http.server.BaseHTTPRequestHandler):
                 note = mk(slug, body.get('title') or (old[0]['title'] if old else slug), text, vis, body.get('tags'), '2026-12-14T12:00:00.000Z')
                 notes.append(note)
                 return self.reply(201 if not old else 200, {'note': note, 'created': not old})
-            hit = [x for x in notes if x['slug'] == slug and in_scope(x, scope)]
+            hit = [x for x in notes + skills if x['slug'] == slug and in_scope(x, scope)]
             if not hit: return self.reply(404, {'success': False, 'message': 'Note not found'})
             if method == 'DELETE':
                 notes.remove(hit[0]); return self.reply(200, {'deleted': True})
-            back = [{'slug': x['slug'], 'title': x['title']} for x in notes if slug in x['links']]
+            back = [{'slug': x['slug'], 'title': x['title'], **({'source': 'skill', 'skillId': x['skillId']} if 'skillId' in x else {})}
+                    for x in notes + skills if slug in x['links']]
             return self.reply(200, {'note': hit[0], 'backlinks': back})
         self.reply(404, {})
     def do_GET(self): self.handle_any('GET')

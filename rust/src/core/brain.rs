@@ -11,6 +11,12 @@
 //!
 //! read/write/rm sin --private/--org: el backend usa la nota que nombra el slug
 //! (la privada primero, luego la de la organización).
+//!
+//! Skills: el backend muestra cada skill visible como nota de solo lectura en skills/
+//! ({source: "skill", skillId, skillKind, readOnly: true}, tags [skill, tipo]).
+//! ls/search/graph las marcan, read dice cómo editarlas (app Skills,
+//! `$HIVEFLOW_APP_URL/dashboard/skills?edit=<id>`) y write/rm sobre una skill
+//! responden 409 brain.read_only_skill, que se muestra como error claro.
 use crate::core::memory::{alt, arr, fail, pretty, raw, read_answer, req, s, slice, uri, Resp};
 use crate::core::{auth, i18n::is_es, i18n::t, ui};
 use serde_json::{Map, Value};
@@ -32,8 +38,38 @@ pub fn slug_path(slug: &str) -> String {
     slug.trim_start_matches('/').trim_end_matches('/').split('/').map(uri).collect::<Vec<_>>().join("/")
 }
 
-/// `_hf_brain_fail`: un 404 sin mensaje = backend sin cerebro; lo demás como memory.
-fn brain_fail(r: &Resp) {
+fn is_skill(v: &Value) -> bool { v.get("source").and_then(Value::as_str) == Some("skill") }
+
+/// `[skill]` o `[brand skill]` según skillKind.
+fn skill_label(v: &Value) -> String {
+    if v.get("skillKind").and_then(Value::as_str) == Some("brand") { t("[brand skill]", "[skill de marca]") } else { "[skill]".into() }
+}
+
+/// `_hf_brain_skills_url [id]`: dónde se edita una skill (la app Skills de la web).
+fn skills_url(id: &str) -> String {
+    let base = std::env::var("HIVEFLOW_APP_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| "https://app.hiveflow.ai".into());
+    let base = base.strip_suffix('/').unwrap_or(&base).to_string();
+    if id.is_empty() { format!("{base}/dashboard/skills") } else { format!("{base}/dashboard/skills?edit={id}") }
+}
+
+/// `_hf_brain_fail`: un 409 brain.read_only_skill = write/rm sobre una skill; un 404 sin
+/// mensaje = backend sin cerebro; lo demás como memory.
+fn brain_fail(r: &Resp, slug: &str) {
+    let j = r.json();
+    if r.code == 409 && j.get("code").and_then(Value::as_str) == Some("brain.read_only_skill") {
+        let sid = s(&j, &["skillId"]);
+        let sl = { let x = s(&j, &["slug"]); if x.is_empty() { slug.to_string() } else { x } };
+        if !sid.is_empty() {
+            let url = skills_url(&sid);
+            ui::err(&if is_es() { format!("{sl} es una skill: las skills son de solo lectura en el Cerebro") } else { format!("{sl} is a skill: skills are read-only in the Brain") });
+            ui::dim(&if is_es() { format!("Edítala en la app Skills: {url}") } else { format!("Edit it in the Skills app: {url}") });
+        } else {
+            let url = skills_url("");
+            ui::err(&t("The skills/ folder is read-only: it holds the organization's skills", "La carpeta skills/ es de solo lectura: ahí están las skills de la organización"));
+            ui::dim(&if is_es() { format!("Crea la skill en la app Skills ({url}) o guarda la nota en otra carpeta") } else { format!("Create the skill in the Skills app ({url}) or save the note in another folder") });
+        }
+        return;
+    }
     if r.code == 404 && r.msg().is_empty() {
         ui::err(&t("This backend does not have the Brain yet (HTTP 404)", "Este backend aún no tiene el Cerebro (HTTP 404)"));
         return;
@@ -47,8 +83,11 @@ fn title_suffix(v: &Value, key: &str) -> String {
     if !title.is_empty() && v.get("title") != v.get(key) { format!(" — {title}") } else { String::new() }
 }
 
+/// ` · #a #b` (en una skill, sin los [skill, tipo] que pone el backend).
 fn tags_suffix(v: &Value) -> String {
-    let tags: Vec<String> = arr(v, &["tags"]).iter().map(raw).collect();
+    let kind = s(v, &["skillKind"]);
+    let skill = is_skill(v);
+    let tags: Vec<String> = arr(v, &["tags"]).iter().map(raw).filter(|x| !skill || (x != "skill" && *x != kind)).collect();
     if tags.is_empty() { String::new() } else { format!(" · #{}", tags.join(" #")) }
 }
 
@@ -64,7 +103,7 @@ pub fn hf_brain_ls(folder: &str, scope: &str, limit: &str, cursor: &str, json_ou
     q.push(format!("limit={}", if limit.is_empty() { "50" } else { limit }));
     if !cursor.is_empty() { q.push(format!("cursor={}", uri(cursor))); }
     let r = req("GET", &format!("brain/notes?{}", q.join("&")), None);
-    if !r.ok() { brain_fail(&r); return 1; }
+    if !r.ok() { brain_fail(&r, ""); return 1; }
     let data = unwrap(&r);
     if json_out { println!("{}", pretty(&data)); return 0; }
     println!();
@@ -82,12 +121,18 @@ pub fn hf_brain_ls(folder: &str, scope: &str, limit: &str, cursor: &str, json_ou
     }
     for n in &notes {
         let mut line = format!("  {}{} · {}", slug_or_q(n, "slug"), title_suffix(n, "slug"), slice(&s(n, &["updatedAt"]), 0, 10));
+        if is_skill(n) { line.push_str(&format!(" · {}", skill_label(n))); }
         if n.get("visibility").and_then(Value::as_str) == Some("private") { line.push_str(&format!(" · {}", t("private", "privada"))); }
         line.push_str(&tags_suffix(n));
         println!("{line}");
     }
     println!();
-    ui::dim(&format!("{} {}", notes.len(), t("notes", "notas")));
+    let k = notes.iter().filter(|n| is_skill(n)).count();
+    if k > 0 {
+        ui::dim(&format!("{} {} · {k} skills", notes.len() - k, t("notes", "notas")));
+    } else {
+        ui::dim(&format!("{} {}", notes.len(), t("notes", "notas")));
+    }
     let next = s(&data, &["nextCursor"]);
     if !next.is_empty() {
         let f = if folder.is_empty() { String::new() } else { format!(" {folder}") };
@@ -103,7 +148,7 @@ pub fn hf_brain_search(text: &str, limit: &str, json_out: bool) -> i32 {
         return 1;
     }
     let r = req("GET", &format!("brain/search?q={}&limit={}", uri(text), if limit.is_empty() { "20" } else { limit }), None);
-    if !r.ok() { brain_fail(&r); return 1; }
+    if !r.ok() { brain_fail(&r, ""); return 1; }
     let data = unwrap(&r);
     if json_out { println!("{}", pretty(&data)); return 0; }
     let results = arr(&data, &["results"]);
@@ -115,7 +160,8 @@ pub fn hf_brain_search(text: &str, limit: &str, json_out: bool) -> i32 {
     }
     let ws = regex::Regex::new(r"[\t\n\r]+").unwrap();
     for x in &results {
-        println!("  {}{}", slug_or_q(x, "slug"), title_suffix(x, "slug"));
+        let mark = if is_skill(x) { format!(" · {}", skill_label(x)) } else { String::new() };
+        println!("  {}{}{mark}", slug_or_q(x, "slug"), title_suffix(x, "slug"));
         let snip = s(x, &["snippet"]);
         if !snip.is_empty() { println!("     {}", ws.replace_all(&snip, " ")); }
     }
@@ -132,7 +178,7 @@ pub fn hf_brain_read(slug: &str, scope: &str, raw_out: bool, json_out: bool) -> 
     }
     let q = if scope.is_empty() { String::new() } else { format!("?scope={scope}") };
     let r = req("GET", &format!("brain/notes/{}{q}", slug_path(slug)), None);
-    if !r.ok() { brain_fail(&r); return 1; }
+    if !r.ok() { brain_fail(&r, ""); return 1; }
     let data = unwrap(&r);
     if json_out { println!("{}", pretty(&data)); return 0; }
     let note = data.get("note").cloned().unwrap_or(Value::Null);
@@ -141,12 +187,19 @@ pub fn hf_brain_read(slug: &str, scope: &str, raw_out: bool, json_out: bool) -> 
     println!();
     let title = alt(&note, &["title"]).or_else(|| alt(&note, &["slug"])).map(raw).unwrap_or_else(|| "?".into());
     println!("  {}{title}{}", ui::BOLD, ui::RESET);
-    let mut meta = format!("{} · {}", slug_or_q(&note, "slug"),
+    let ro = if !is_skill(&note) { String::new() }
+        else if note.get("skillKind").and_then(Value::as_str) == Some("brand") { format!(" · {}", t("brand skill, read-only", "skill de marca, solo lectura")) }
+        else { format!(" · {}", t("skill, read-only", "skill, solo lectura")) };
+    let mut meta = format!("{}{ro} · {}", slug_or_q(&note, "slug"),
         if note.get("visibility").and_then(Value::as_str) == Some("private") { t("private", "privada") } else { t("organization", "organización") });
     let upd = s(&note, &["updatedAt"]);
     if !upd.is_empty() { meta.push_str(&format!(" · {} {}", t("updated", "actualizada"), slice(&upd, 0, 10))); }
     meta.push_str(&tags_suffix(&note));
     ui::dim(&meta);
+    if is_skill(&note) {
+        let url = skills_url(&s(&note, &["skillId"]));
+        ui::dim(&if is_es() { format!("Edítala en la app Skills: {url}") } else { format!("Edit it in the Skills app: {url}") });
+    }
     println!();
     println!("{body}");
     println!();
@@ -154,7 +207,8 @@ pub fn hf_brain_read(slug: &str, scope: &str, raw_out: bool, json_out: bool) -> 
     let back: Vec<String> = arr(&data, &["backlinks"]).iter().map(|b| {
         let t = s(b, &["title"]);
         let sl = b.get("slug").map(raw).unwrap_or_default();
-        if !t.is_empty() && b.get("title") != b.get("slug") { format!("{sl} ({t})") } else { sl }
+        let mark = if is_skill(b) { " [skill]" } else { "" };
+        if !t.is_empty() && b.get("title") != b.get("slug") { format!("{sl} ({t}){mark}") } else { format!("{sl}{mark}") }
     }).collect();
     if !links.is_empty() { ui::dim(&format!("{}: {}", t("Links", "Enlaces"), links.join(", "))); }
     if !back.is_empty() { ui::dim(&format!("{}: {}", t("Backlinks", "Enlazada desde"), back.join(", "))); }
@@ -207,7 +261,7 @@ pub fn hf_brain_write(slug: &str, file: &str, title: &str, tags: &str, scope: &s
     if bytes.len() > MAX_BODY { ui::err(&t("The note is over 200 KB", "La nota pasa de 200 KB")); return 1; }
     let body = String::from_utf8_lossy(&bytes);
     let r = req("PUT", &format!("brain/notes/{}", slug_path(slug)), Some(&write_body(&body, title, tags, vis, append)));
-    if !r.ok() { brain_fail(&r); return 1; }
+    if !r.ok() { brain_fail(&r, slug); return 1; }
     let data = unwrap(&r);
     let note = data.get("note").filter(|v| !v.is_null()).cloned().unwrap_or(data);
     let saved = s(&note, &["slug"]);
@@ -243,7 +297,7 @@ pub fn hf_brain_rm(slug: &str, scope: &str, yes: bool) -> i32 {
         }
     }
     let r = req("DELETE", &format!("brain/notes/{}{q}", slug_path(slug)), None);
-    if !r.ok() { brain_fail(&r); return 1; }
+    if !r.ok() { brain_fail(&r, slug); return 1; }
     ui::ok(&if is_es() { format!("Nota {slug} borrada") } else { format!("Note {slug} deleted") });
     0
 }
@@ -258,7 +312,7 @@ fn degree(n: &Value) -> f64 {
 pub fn hf_brain_graph(scope: &str, json_out: bool) -> i32 {
     let q = if scope.is_empty() { String::new() } else { format!("?scope={scope}") };
     let r = req("GET", &format!("brain/graph{q}"), None);
-    if !r.ok() { brain_fail(&r); return 1; }
+    if !r.ok() { brain_fail(&r, ""); return 1; }
     let data = unwrap(&r);
     if json_out { println!("{}", pretty(&data)); return 0; }
     let nodes = arr(&data, &["nodes"]);
@@ -271,7 +325,9 @@ pub fn hf_brain_graph(scope: &str, json_out: bool) -> i32 {
     fs.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let named = fs.iter().filter(|(f, _)| !f.is_empty()).count();
     println!();
-    println!("  {}{} · {} {} · {} {} · {named} {}{}", ui::BOLD, t("Brain graph", "Grafo del cerebro"), nodes.len(), t("notes", "notas"),
+    let k = nodes.iter().filter(|n| is_skill(n)).count();
+    let sk = if k > 0 { format!(" · {k} skills") } else { String::new() };
+    println!("  {}{} · {} {}{sk} · {} {} · {named} {}{}", ui::BOLD, t("Brain graph", "Grafo del cerebro"), nodes.len() - k, t("notes", "notas"),
         edges.len(), t("links", "enlaces"), t("folders", "carpetas"), ui::RESET);
     println!();
     if nodes.is_empty() {
@@ -282,7 +338,8 @@ pub fn hf_brain_graph(scope: &str, json_out: bool) -> i32 {
         let id_of = |n: &Value| n.get("id").map(raw).unwrap_or_else(|| "null".into());
         hubs.sort_by(|a, b| degree(b).partial_cmp(&degree(a)).unwrap_or(std::cmp::Ordering::Equal).then_with(|| id_of(a).cmp(&id_of(b))));
         for n in hubs.iter().take(10) {
-            println!("    {}{} ({})", id_of(n), title_suffix(n, "id"), n.get("degree").map(raw).unwrap_or_default());
+            let mark = if is_skill(n) { format!(" · {}", skill_label(n)) } else { String::new() };
+            println!("    {}{} ({}){mark}", id_of(n), title_suffix(n, "id"), n.get("degree").map(raw).unwrap_or_default());
         }
         println!();
         let orphans = nodes.iter().filter(|n| degree(n) == 0.0).count();
@@ -317,6 +374,7 @@ pub fn hf_brain_help() {
     println!("  --limit N           {}", t("ls and search: how many", "ls y search: cuántas"));
     println!("  --json              {}", t("raw JSON", "JSON tal cual"));
     ui::dim(&t("Organization: your active one; HIVEFLOW_ORG_ID=<id> picks another.", "Organización: la activa; HIVEFLOW_ORG_ID=<id> elige otra."));
+    ui::dim(&t("skills/ holds your skills [skill], read-only: edit them in the Skills app.", "skills/ tiene tus skills [skill], de solo lectura: edítalas en la app Skills."));
     println!();
 }
 
