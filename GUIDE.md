@@ -510,6 +510,8 @@ hiveflow brain read processes/onboarding --raw > onboarding.md
 hiveflow brain write clients/acme --file acme.md --tags client,vip
 echo "Call Ana on Mondays. See [[clients/acme]]." | hiveflow brain write people/ana
 hiveflow brain write ideas --private --file ideas.md   # only you see it
+echo "- Call back on Friday" | hiveflow brain write clients/acme --append
+hiveflow brain ls --tag vip                      # notes with a tag
 
 hiveflow brain rm clients/old -y
 hiveflow brain graph                             # notes, links, hubs, orphans, folders

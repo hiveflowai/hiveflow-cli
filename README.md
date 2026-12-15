@@ -181,10 +181,10 @@ Your organization's **Brain**: Markdown notes with `[[wikilinks]]`, backlinks, s
 
 | | |
 |---|---|
-| `hiveflow brain ls [folder] [--private\|--org] [--limit N]` | List notes (all, or one folder), with title, date, tags and which ones are private. `--cursor` gets the next page |
+| `hiveflow brain ls [folder] [--tag t] [--private\|--org] [--limit N]` | List notes (all, one folder or one tag), with title, date, tags and which ones are private. `--cursor` gets the next page |
 | `hiveflow brain search <text> [--limit N]` | Full-text search with snippets |
 | `hiveflow brain read <slug> [--private] [--raw]` | A note with its links and backlinks. `--raw` prints only the Markdown body (pipe-friendly) |
-| `hiveflow brain write <slug> [--file f \| stdin] [--title t] [--tags a,b] [--private\|--org]` | Create or replace a note (up to 200 KB). Without `--private`/`--org` it updates the note that slug already names (your private one first), or creates an organization note |
+| `hiveflow brain write <slug> [--file f \| stdin] [--title t] [--tags a,b] [--private\|--org] [--append]` | Create or replace a note (up to 200 KB); `--append` adds the text to the end of the note. Without `--private`/`--org` it updates the note that slug already names (your private one first), or creates an organization note |
 | `hiveflow brain rm <slug> [--private\|--org] [-y]` | Delete a note (asks first unless `-y`) |
 | `hiveflow brain graph [--private\|--org]` | Graph summary: notes, links, folders, the most connected notes and the orphans |
 
