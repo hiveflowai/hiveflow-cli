@@ -39,7 +39,11 @@ check "sends the bearer token" "Bearer hf_test" "$(last .auth)"
 check "no org header by default" "null" "$(last .org)"
 has "ls shows slug and title" "clients/acme — Acme · 2026-12-01 · #client" "$OUT"
 has "ls marks private notes" "ideas — Ideas · 2026-12-03 · private" "$OUT"
-has "ls counts" "4 notes" "$OUT"
+has "ls counts notes and skills apart" "4 notes · 2 skills" "$OUT"
+has "ls marks a skill (no [skill, kind] tags)" "skills/pitch-deck — Pitch deck · 2026-11-20 · [skill]
+" "$OUT"
+has "ls marks a brand skill" "skills/brand-voice — Brand voice · 2026-11-15 · [brand skill] · private" "$OUT"
+hasnt "ls hides the skill tags" "#skill" "$OUT"
 run ls clients
 check "ls folder" "/api/brain/notes?folder=clients&scope=all&limit=50" "$(last .path)"
 has "ls folder title" "Brain · clients/" "$OUT"
@@ -54,6 +58,11 @@ run ls --cursor c2
 check "ls --cursor" "/api/brain/notes?scope=all&limit=50&cursor=c2" "$(last .path)"
 run ls --json
 check "ls --json unwraps data" "clients/acme" "$(printf '%s' "$OUT" | jq -r '.notes[0].slug')"
+check "ls --json keeps the skill fields" 'skill sk0000000000000000000001 instructions true ["skill","instructions"]' \
+  "$(printf '%s' "$OUT" | jq -r '.notes[] | select(.slug == "skills/pitch-deck") | "\(.source) \(.skillId) \(.skillKind) \(.readOnly) \(.tags | tojson)"')"
+run ls skills
+hasnt "ls of a folder with only skills has no 0 notes line" "4 notes" "$OUT"
+has "ls skills folder counts" "0 notes · 2 skills" "$OUT"
 run ls --limit abc
 check "ls bad limit" "1" "$RC"
 run ls --scope everything
@@ -68,6 +77,10 @@ check "search encodes the query" "/api/brain/search?q=new%20clients&limit=20" "$
 has "search result" "processes/onboarding — Onboarding" "$OUT"
 has "search snippet" "     Steps for new clients." "$OUT"
 has "search count" "1 results" "$OUT"
+run search warm
+has "search marks a skill" "skills/brand-voice — Brand voice · [brand skill]" "$OUT"
+run search warm --json
+check "search --json keeps the skill fields" "skill brand" "$(printf '%s' "$OUT" | jq -r '.results[0] | "\(.source) \(.skillKind)"')"
 run search zzz
 has "search with no hits" 'Nothing in the Brain matches "zzz"' "$OUT"
 run search
@@ -82,6 +95,22 @@ has "read meta" "processes/onboarding · organization · updated 2026-12-01" "$O
 has "read body" "Steps for new clients. Owner: [[people/ana]]." "$OUT"
 has "read links" "Links: people/ana" "$OUT"
 has "read backlinks" "Backlinks: clients/acme (Acme)" "$OUT"
+run read clients/acme
+has "read marks backlinks from skills" "Backlinks: skills/pitch-deck (Pitch deck) [skill]" "$OUT"
+hasnt "read of a note has no skill line" "Skills app" "$OUT"
+run read skills/pitch-deck
+check "read skill exit code" "0" "$RC"
+has "read skill header says read-only" "skills/pitch-deck · skill, read-only · organization · updated 2026-11-20" "$OUT"
+has "read skill says where to edit it" "Edit it in the Skills app: https://app.hiveflow.ai/dashboard/skills?edit=sk0000000000000000000001" "$OUT"
+has "read skill body" "How to build a pitch deck" "$OUT"
+HIVEFLOW_APP_URL=http://localhost:3000/ run read skills/brand-voice
+has "read brand skill + HIVEFLOW_APP_URL" "skills/brand-voice · brand skill, read-only · private" "$OUT"
+has "HIVEFLOW_APP_URL" "http://localhost:3000/dashboard/skills?edit=sk0000000000000000000002" "$OUT"
+HF_LANG=es run read skills/pitch-deck
+has "read skill in Spanish" "skill, solo lectura" "$OUT"
+has "read skill edit in Spanish" "Edítala en la app Skills" "$OUT"
+run read skills/pitch-deck --json
+check "read --json keeps readOnly" "true" "$(printf '%s' "$OUT" | jq -r '.note.readOnly')"
 run read processes/onboarding --raw
 check "read --raw prints only the body" "Steps for new clients. Owner: [[people/ana]]." "$OUT"
 run read ideas --private
@@ -118,6 +147,18 @@ check "write over 200 KB" "1" "$RC"
 has "write size message" "over 200 KB" "$OUT"
 run write
 check "write needs a slug" "1" "$RC"
+OUT=$(printf 'x' | hf_brain_cmd write skills/pitch-deck 2>&1); RC=$?
+check "write on a skill fails" "1" "$RC"
+check "write on a skill sent the PUT" "PUT /api/brain/notes/skills/pitch-deck" "$(last '.method + " " + .path')"
+has "write on a skill: clear message" "skills/pitch-deck is a skill: skills are read-only in the Brain" "$OUT"
+has "write on a skill: where to edit it" "Edit it in the Skills app: https://app.hiveflow.ai/dashboard/skills?edit=sk0000000000000000000001" "$OUT"
+hasnt "write on a skill: no raw backend message" "update_skill" "$OUT"
+OUT=$(printf 'x' | hf_brain_cmd write skills/new-one 2>&1); RC=$?
+check "write under skills/ fails" "1" "$RC"
+has "write under skills/: folder message" "The skills/ folder is read-only" "$OUT"
+has "write under skills/: hint" "Create the skill in the Skills app (https://app.hiveflow.ai/dashboard/skills)" "$OUT"
+OUT=$(printf 'x' | HF_LANG=es hf_brain_cmd write skills/pitch-deck 2>&1); RC=$?
+has "write on a skill in Spanish" "skills/pitch-deck es una skill: las skills son de solo lectura en el Cerebro" "$OUT"
 
 # ── rm ──
 run rm sales/pricing
@@ -131,6 +172,10 @@ run rm diario-personal --private -y
 check "rm --private -y" "DELETE /api/brain/notes/diario-personal?scope=private" "$(last '.method + " " + .path')"
 run rm sales/pricing -y
 check "rm missing note" "1" "$RC"
+run rm skills/brand-voice -y
+check "rm on a skill fails" "1" "$RC"
+has "rm on a skill: clear message" "skills/brand-voice is a skill: skills are read-only in the Brain" "$OUT"
+has "rm on a skill: where to edit it" "dashboard/skills?edit=sk0000000000000000000002" "$OUT"
 OUT=$(printf 'more' | hf_brain_cmd write people/ana --append 2>&1); RC=$?
 check "write --append" "true" "$(last .body.append)"
 has "write --append message" "Appended to people/ana" "$OUT"
@@ -143,14 +188,18 @@ check "rm --org" "/api/brain/notes/sales/team?scope=org" "$(last .path)"
 run graph
 check "graph exit code" "0" "$RC"
 check "graph path" "/api/brain/graph" "$(last .path)"
-has "graph header" "Brain graph · 4 notes · 2 links · 3 folders" "$OUT"
+has "graph header counts skills apart" "Brain graph · 4 notes · 2 skills · 3 links · 4 folders" "$OUT"
 has "graph hub" "    processes/onboarding — Onboarding (2)" "$OUT"
-has "graph orphans" "Orphans (no links in or out): 1" "$OUT"
-has "graph folders" "Folders: (root) (1), clients (1), people (1), processes (1)" "$OUT"
+has "graph marks a skill hub" "    skills/pitch-deck — Pitch deck (1) · [skill]" "$OUT"
+has "graph orphans" "Orphans (no links in or out): 2" "$OUT"
+has "graph folders" "Folders: skills (2), (root) (1), clients (1), people (1), processes (1)" "$OUT"
+run graph --org
+has "graph --org: org skills only" "Brain graph · 3 notes · 1 skills · 3 links · 4 folders" "$OUT"
 HIVEFLOW_ORG_ID=bare run graph
 has "graph accepts an unwrapped answer" "Brain graph · 4 notes" "$OUT"
 run graph --json
-check "graph --json" "4" "$(printf '%s' "$OUT" | jq '.nodes | length')"
+check "graph --json" "6" "$(printf '%s' "$OUT" | jq '.nodes | length')"
+check "graph --json keeps source" "2" "$(printf '%s' "$OUT" | jq '[.nodes[] | select(.source == "skill")] | length')"
 
 # ── misc ──
 run
