@@ -175,6 +175,19 @@ Shared transports:
 | [x] | PATCH | `{api}/api/agents/identity/:kind/entries/:entryId` | memory.sh:hf_memory_edit (185) | rust/src/core/memory.rs (account) | `{text, agentId?}` | status only | Bearer, +Org(env) | R: agentRoutes.js:43 · `perm(edit)` · C: agentIdentityController.js:111 | OK (accepts a full id or a 6-char short id) |
 | [x] | DELETE | `{api}/api/agents/identity/:kind/entries/:entryId[?agentId=<id>]` | memory.sh:hf_memory_rm (202) | rust/src/core/memory.rs (account) | — | status only | Bearer, +Org(env) | R: agentRoutes.js:44 · `perm(edit)` · C: agentIdentityController.js:122 (reads `req.query.agentId \|\| req.body.agentId`) | OK |
 
+### lib/core/brain.sh. Path prefix `{api}/api/brain`
+
+Contract v1 (Brain + voice in Genius, Dec 2026). The backend routes live on the backend's `feat/brain-voice` branch. Answers may come wrapped in `{success, data}` or bare; the CLI reads `.data` when it is an object.
+
+| St | Method | Path (query) | Bash | Rust owner | Request body | Response consumed | Auth/headers | Backend | Notes |
+|---|---|---|---|---|---|---|---|---|---|
+| [x] | GET | `…/notes?folder=&scope=all\|org\|private&limit=&cursor=` | brain.sh:hf_brain_ls | rust/src/core/brain.rs (account) | — | `.notes[] .slug .title .visibility .tags .updatedAt`, `.nextCursor` | Bearer, +Org(env) | contract v1 | `scope=all` and `limit=50` by default |
+| [x] | GET | `…/notes/:slug(*)[?scope=]` | brain.sh:hf_brain_read | rust/src/core/brain.rs (account) | — | `.note .slug .title .body .tags .visibility .links .updatedAt`, `.backlinks[] .slug .title` | Bearer, +Org(env) | contract v1 | each slug segment `@uri`-encoded, `/` kept |
+| [x] | PUT | `…/notes/:slug(*)` | brain.sh:hf_brain_write | rust/src/core/brain.rs (account) | `{title?, body, tags?, visibility: org\|private}` | `.slug` (or `.note.slug`) | Bearer, +Org(env) | contract v1 | body ≤ 200 KB, checked in the CLI too |
+| [x] | DELETE | `…/notes/:slug(*)?scope=org\|private` | brain.sh:hf_brain_rm | rust/src/core/brain.rs (account) | — | status only | Bearer, +Org(env) | contract v1 | scope always sent |
+| [x] | GET | `…/search?q=&limit=` | brain.sh:hf_brain_search | rust/src/core/brain.rs (account) | — | `.results[] .slug .title .snippet` | Bearer, +Org(env) | contract v1 | `limit=20` by default |
+| [x] | GET | `…/graph[?scope=]` | brain.sh:hf_brain_graph | rust/src/core/brain.rs (account) | — | `.nodes[] .id .title .folder .degree`, `.edges` (count) | Bearer, +Org(env) | contract v1 | summary computed client-side |
+
 ### lib/core/tabs.sh (Feed, Ideas, Goals, Proactive). Path prefix `{api}/api/agents/:agentId`
 
 | St | Method | Path (query) | Bash | Rust owner | Request body | Response consumed | Auth/headers | Backend | Notes |

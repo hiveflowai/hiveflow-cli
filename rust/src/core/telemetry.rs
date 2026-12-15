@@ -23,7 +23,7 @@ pub const SEND_CMD: &str = "__telemetry";
 
 /// Subcomandos conocidos: cualquier otra cosa se registra como "unknown" (jamás el texto).
 const KNOWN: &[&str] = &[
-    "agent", "update", "swarm", "remote", "agents", "memory", "soul", "feed", "ideas", "goals",
+    "agent", "update", "swarm", "remote", "agents", "memory", "soul", "brain", "feed", "ideas", "goals",
     "proactive", "mail", "env", "loop", "deploy", "review", "eval", "intake", "worker", "blurb", "tickets",
 ];
 

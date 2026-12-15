@@ -32,6 +32,7 @@ puede tener además una rama `[~]` o `[-]`; esas ramas están en las secciones 3
 | `lib/core/router.sh` | `rust/src/core/router.rs` | 3 | 0 | 0 | 0 | [devops](groups/devops.md) |
 | `lib/core/agents.sh` | `rust/src/core/agents.rs` | 8 | 0 | 0 | 1 | [account](groups/account.md) |
 | `lib/core/memory.sh` | `rust/src/core/memory.rs` | 10 | 0 | 0 | 0 | [account](groups/account.md) |
+| `lib/core/brain.sh` | `rust/src/core/brain.rs` | 9 | 0 | 0 | 0 | [account](groups/account.md) |
 | `lib/core/tabs.sh` | `rust/src/core/tabs.rs` | 13 | 0 | 0 | 0 | [account](groups/account.md) |
 | `lib/core/mail.sh` | `rust/src/core/mail.rs` | 13 | 0 | 0 | 0 | [account](groups/account.md) |
 | `lib/core/blurb.sh` | `rust/src/core/blurb.rs` | 4 | 0 | 0 | 0 | [account](groups/account.md) |

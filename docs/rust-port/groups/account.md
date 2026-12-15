@@ -56,6 +56,22 @@ de agents para que `/open` no lance el navegador.
 | `hf_memory_help` | `hf_memory_help` (pub) | [x] | parity memory-help |
 | `hf_memory_cmd` (+ `hiveflow soul`) | `memory::cmd` | [x] | parity soul-list, memory-unknown, memory-noauth |
 
+### brain.sh → brain.rs
+
+Written in both CLIs at the same time (Dec 2026), against the `/api/brain` contract v1.
+
+| Bash | Rust | Estado | Prueba |
+|---|---|---|---|
+| `_HF_BRAIN_UNWRAP`, `_hf_brain_path`, `_hf_brain_fail` | `unwrap`, `slug_path`, `brain_fail` (reuse `memory::req`/`fail`) | [x] | parity brain-read-private (`Mi%20nota`), brain-read-404; unit slug_path |
+| `hf_brain_ls` | `hf_brain_ls` | [x] | parity brain-ls/-folder/-empty/-json/-badlimit |
+| `hf_brain_search` | `hf_brain_search` | [x] | parity brain-search/-none/-json |
+| `hf_brain_read` | `hf_brain_read` | [x] | parity brain-read/-raw/-private/-404/-es-read |
+| `hf_brain_write` | `hf_brain_write`, `write_body` | [x] | parity brain-write-file/-stdin/-nofile; unit write_body |
+| `hf_brain_rm` | `hf_brain_rm` | [x] | parity brain-rm-y/-private/-confirm/-cancel/-404 |
+| `hf_brain_graph` | `hf_brain_graph` | [x] | parity brain-graph/-graph-empty/-es |
+| `hf_brain_help` | `hf_brain_help` | [x] | parity brain-help, brain-nosub |
+| `hf_brain_cmd` | `brain::cmd` | [x] | parity brain-unknown, brain-badscope, brain-noauth; `rust/tests/account_brain.rs` ← `tests/test_brain_cli.sh` (servers/brain.py) |
+
 ### tabs.sh → tabs.rs
 
 | Bash | Rust | Estado | Prueba |

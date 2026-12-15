@@ -3,6 +3,7 @@ pub mod agents;
 pub mod api;
 pub mod auth;
 pub mod blurb;
+pub mod brain;
 pub mod config;
 pub mod deploy;
 pub mod engine;

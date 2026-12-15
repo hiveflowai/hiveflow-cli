@@ -17,9 +17,10 @@ A practical manual. If you're looking for the command reference, it's in the
 8. [Tuning the agent with data](#tuning-the-agent-with-data)
 9. [Workers with Claude Code and large attachments](#workers-with-claude-code-and-large-attachments)
 10. [Your agents' Soul and Memory](#your-agents-soul-and-memory)
-11. [Feed, Ideas and Goals](#feed-ideas-and-goals)
-12. [Configuration](#configuration)
-13. [Common problems](#common-problems)
+11. [The organization's Brain](#the-organizations-brain)
+12. [Feed, Ideas and Goals](#feed-ideas-and-goals)
+13. [Configuration](#configuration)
+14. [Common problems](#common-problems)
 
 ---
 
@@ -486,6 +487,41 @@ otherwise the backend refuses and the CLI tells you how to switch it. Switching
 back to `shared` does not delete the agent's own notes. The list footer shows
 usage against the limits (notes and characters): when it gets close, merge or
 delete notes. The same commands work in the REPL as `/memory` and `/soul`.
+
+---
+
+## The organization's Brain
+
+The Brain is your organization's shared notebook: Markdown notes that link to
+each other with `[[wikilinks]]`. The app shows it under **Brain**, with
+backlinks and a graph. Genius and your agents search it before they answer
+about the organization, and they save what is worth remembering. Notes are
+shared with everyone in the organization. Use `--private` to keep a note
+private: only you see it. A `/` in a slug makes folders: `clients/acme`,
+`processes/onboarding`.
+
+```bash
+hiveflow brain ls                                # every note you can see
+hiveflow brain ls clients                        # one folder
+hiveflow brain search "refund policy"            # full-text search with snippets
+hiveflow brain read processes/onboarding         # the note, its links and backlinks
+hiveflow brain read processes/onboarding --raw > onboarding.md
+
+hiveflow brain write clients/acme --file acme.md --tags client,vip
+echo "Call Ana on Mondays. See [[clients/acme]]." | hiveflow brain write people/ana
+hiveflow brain write ideas --private --file ideas.md   # only you see it
+
+hiveflow brain rm clients/old -y
+hiveflow brain graph                             # notes, links, hubs, orphans, folders
+```
+
+`write` creates the note or replaces it completely. The body comes from
+`--file` or from stdin, up to 200 KB. The backend normalizes the slug (lower
+case, no accents) and the CLI prints the slug it saved. Without `--private`
+or `--org`, `read`, `write` and `rm` use the note that slug names: your private
+one first, then the organization's. `write` creates an organization note when
+there is none. `ls`, `search`, `read` and `graph` take `--json` for scripts.
+Uses your active organization; `HIVEFLOW_ORG_ID=<id>` picks another.
 
 ---
 
