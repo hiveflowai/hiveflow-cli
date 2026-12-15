@@ -1,5 +1,272 @@
 [
  {
+  "method": "PUT",
+  "path": "^/api/brain/notes/people/ana",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "note": {
+     "slug": "people/ana",
+     "title": "Ana",
+     "visibility": "private"
+    },
+    "created": false
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/notes\\?folder=empty",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "notes": [],
+    "nextCursor": null
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/notes\\?",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "notes": [
+     {
+      "slug": "clients/acme",
+      "title": "Acme",
+      "visibility": "org",
+      "tags": [
+       "client",
+       "vip"
+      ],
+      "folder": "clients",
+      "updatedAt": "2026-12-01T10:00:00.000Z",
+      "excerpt": "Big"
+     },
+     {
+      "slug": "ideas",
+      "title": "ideas",
+      "visibility": "private",
+      "tags": [],
+      "folder": "",
+      "updatedAt": "2026-12-03T08:00:00.000Z",
+      "excerpt": "x"
+     }
+    ],
+    "nextCursor": "c2"
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/notes/missing",
+  "status": 404,
+  "body": {
+   "success": false,
+   "message": "Note not found"
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/notes/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "note": {
+     "slug": "processes/onboarding",
+     "title": "Onboarding",
+     "body": "Steps.\nOwner: [[people/ana]].",
+     "tags": [
+      "ops"
+     ],
+     "visibility": "org",
+     "links": [
+      "people/ana"
+     ],
+     "updatedAt": "2026-12-02T10:00:00.000Z",
+     "updatedBy": "u1"
+    },
+    "backlinks": [
+     {
+      "slug": "clients/acme",
+      "title": "Acme"
+     },
+     {
+      "slug": "x",
+      "title": "x"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "PUT",
+  "path": "^/api/brain/notes/",
+  "status": 201,
+  "body": {
+   "success": true,
+   "data": {
+    "note": {
+     "slug": "sales/pricing",
+     "title": "Pricing",
+     "visibility": "org"
+    },
+    "created": true
+   }
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/brain/notes/missing",
+  "status": 404,
+  "body": {
+   "success": false,
+   "message": "Note not found"
+  }
+ },
+ {
+  "method": "DELETE",
+  "path": "^/api/brain/notes/",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "deleted": true
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/search\\?q=zzz",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "results": []
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/search",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "results": [
+     {
+      "slug": "processes/onboarding",
+      "title": "Onboarding",
+      "snippet": "Steps for\tnew\nclients",
+      "score": 2.5
+     },
+     {
+      "slug": "ideas",
+      "title": "ideas",
+      "snippet": "",
+      "score": 1
+     }
+    ]
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/graph\\?scope=org",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "nodes": [
+     {
+      "id": "a",
+      "title": "A",
+      "folder": "",
+      "visibility": "org",
+      "degree": 0
+     }
+    ],
+    "edges": [],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/graph\\?scope=private",
+  "status": 200,
+  "body": {
+   "nodes": [],
+   "edges": []
+  }
+ },
+ {
+  "method": "GET",
+  "path": "^/api/brain/graph",
+  "status": 200,
+  "body": {
+   "success": true,
+   "data": {
+    "nodes": [
+     {
+      "id": "clients/acme",
+      "title": "Acme",
+      "folder": "clients",
+      "visibility": "org",
+      "degree": 2
+     },
+     {
+      "id": "processes/onboarding",
+      "title": "Onboarding",
+      "folder": "processes",
+      "visibility": "org",
+      "degree": 2
+     },
+     {
+      "id": "people/ana",
+      "title": "Ana",
+      "folder": "people",
+      "visibility": "org",
+      "degree": 1
+     },
+     {
+      "id": "clients/beta",
+      "title": "clients/beta",
+      "folder": "clients",
+      "visibility": "org",
+      "degree": 1
+     },
+     {
+      "id": "ideas",
+      "title": "Ideas",
+      "folder": "",
+      "visibility": "private",
+      "degree": 0
+     }
+    ],
+    "edges": [
+     {
+      "source": "clients/acme",
+      "target": "processes/onboarding"
+     },
+     {
+      "source": "processes/onboarding",
+      "target": "people/ana"
+     },
+     {
+      "source": "clients/acme",
+      "target": "clients/beta"
+     }
+    ]
+   }
+  }
+ },
+ {
   "method": "GET",
   "path": "^/api/agents$",
   "status": 200,

@@ -176,6 +176,20 @@ Your agents have a **Soul** (who they are) and a **Memory** (what they know abou
 
 `/soul …` is `/memory … --soul`. Without `--agent` you edit the shared ones; `--agent` edits the agent's own and only works when its mode is `own`. From your shell: `hiveflow memory …`, `hiveflow soul …`. Uses your active organization; `HIVEFLOW_ORG_ID=<id>` picks another.
 
+#### Brain
+Your organization's **Brain**: Markdown notes with `[[wikilinks]]`, backlinks, search and a graph, the same notes you see under Brain in the app (and that Genius and your agents read and write). Notes are shared with the organization unless you make them private. A `/` in a slug is a folder (`clients/acme`). From your shell:
+
+| | |
+|---|---|
+| `hiveflow brain ls [folder] [--tag t] [--private\|--org] [--limit N]` | List notes (all, one folder or one tag), with title, date, tags and which ones are private. `--cursor` gets the next page |
+| `hiveflow brain search <text> [--limit N]` | Full-text search with snippets |
+| `hiveflow brain read <slug> [--private] [--raw]` | A note with its links and backlinks. `--raw` prints only the Markdown body (pipe-friendly) |
+| `hiveflow brain write <slug> [--file f \| stdin] [--title t] [--tags a,b] [--private\|--org] [--append]` | Create or replace a note (up to 200 KB); `--append` adds the text to the end of the note. Without `--private`/`--org` it updates the note that slug already names (your private one first), or creates an organization note |
+| `hiveflow brain rm <slug> [--private\|--org] [-y]` | Delete a note (asks first unless `-y`) |
+| `hiveflow brain graph [--private\|--org]` | Graph summary: notes, links, folders, the most connected notes and the orphans |
+
+`--json` prints the raw data of `ls`, `search`, `read` and `graph`. Uses your active organization; `HIVEFLOW_ORG_ID=<id>` picks another. `hiveflow brain help` lists everything.
+
 #### Feed, Ideas and Goals
 The tabs next to an agent's chat in the apps (only for the agent's owner). `<agent>` is its name, full id or the 6-char id `/agents` shows; inside a conversation (`/agents <name>`) leave it out and they work on that agent.
 
