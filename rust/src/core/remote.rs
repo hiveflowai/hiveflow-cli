@@ -1149,9 +1149,11 @@ fn lines_range(p: &Path, from: usize, to: usize) -> String {
 }
 
 /// Corre en un proceso hijo lo que pidió la web, con la salida a `outf`.
-fn spawn_task(text: &str, kind: &str, name: &str, outf: &Path) -> Option<std::process::Child> {
+// stderr va aparte: herramientas como `claude` escriben ahí avisos (sesión por vencer,
+// deprecaciones) que no son la respuesta y aparecían pegados al chat de la web.
+fn spawn_task(text: &str, kind: &str, name: &str, outf: &Path, errf: &Path) -> Option<std::process::Child> {
     let f = std::fs::File::create(outf).ok()?;
-    let e = f.try_clone().ok()?;
+    let e = std::fs::File::create(errf).ok()?;
     let mut c = Command::new(exe());
     c.arg("remote").arg("__rc-exec");
     c.env("HIVEFLOW_NO_SPINNER", "1").env("HF_RUN_FROM_RC", "1").env("HF_AUTO_UPDATED", "1")
@@ -1162,6 +1164,13 @@ fn spawn_task(text: &str, kind: &str, name: &str, outf: &Path) -> Option<std::pr
         c.env("HF_RUN_INSTRUCTIONS", rc_instructions(kind, name)).arg("run").arg(text);
     }
     c.spawn().ok()
+}
+
+/// La respuesta es stdout. stderr solo entra si la tarea falló o no dijo nada:
+/// así un error real (comando inexistente, credenciales) sigue llegando a la web.
+fn reply_with_stderr(out: String, err: &str, ok: bool) -> String {
+    if err.is_empty() || (ok && !out.trim().is_empty()) { return out; }
+    if out.trim().is_empty() { err.to_string() } else { format!("{out}\n\n{err}") }
 }
 
 /// _hf_rc_daemon <sid>: latido + poll + ejecutar + responder.
@@ -1207,11 +1216,14 @@ fn handle_pending(sid: &str, p: &Pending) {
     } else {
         tty_write(&format!("\n  \x1b[38;5;51m🌐 web ❯\x1b[0m {}\n", ui::linkify(&p.text)));
     }
-    let outf = std::env::temp_dir().join(format!("hf-rc-{}-{}.out", std::process::id(), uuid::Uuid::new_v4()));
+    let tag = format!("hf-rc-{}-{}", std::process::id(), uuid::Uuid::new_v4());
+    let outf = std::env::temp_dir().join(format!("{tag}.out"));
+    let errf = std::env::temp_dir().join(format!("{tag}.err"));
+    let mut ok = false;
     let turn_start = now();
     let mut sent = 0usize;
     let mut tcc_hit: Vec<String> = vec![];
-    if let Some(mut child) = spawn_task(&p.text, &p.kind, &p.name, &outf) {
+    if let Some(mut child) = spawn_task(&p.text, &p.kind, &p.name, &outf, &errf) {
         let root = child.id();
         let mut ticks = 0u64;
         while matches!(child.try_wait(), Ok(None)) {
@@ -1235,7 +1247,7 @@ fn handle_pending(sid: &str, p: &Pending) {
             }
             std::thread::sleep(Duration::from_secs(1));
         }
-        let _ = child.wait();
+        ok = child.wait().map(|s| s.success()).unwrap_or(false);
     }
     let total = count_newlines(&outf);
     if total > sent {
@@ -1245,7 +1257,12 @@ fn handle_pending(sid: &str, p: &Pending) {
     }
     let raw = std::fs::read(&outf).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
     let _ = std::fs::remove_file(&outf);
+    let err_raw = std::fs::read(&errf).map(|b| String::from_utf8_lossy(&b).to_string()).unwrap_or_default();
+    let _ = std::fs::remove_file(&errf);
+    let err = repl::strip_ansi_cr(&err_raw).trim().to_string();
+    if !err.is_empty() { tty_write(&format!("{err}\n")); }
     let mut out = repl::strip_ansi_cr(&raw).trim_end_matches('\n').to_string();
+    out = reply_with_stderr(out, &err, ok);
     let files = collect_files(&out, Some(turn_start));
     out = strip_send(&out);
     let mut hit = tcc_hit.join(" ");
@@ -1428,6 +1445,16 @@ fn write_atomic(path: impl AsRef<std::path::Path>, content: impl AsRef<[u8]>) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reply_ignores_stderr_warnings_when_the_task_answered() {
+        let warn = "Warning: this sign-in can end at any time";
+        assert_eq!(super::reply_with_stderr("tu escritorio".into(), warn, true), "tu escritorio");
+        assert_eq!(super::reply_with_stderr("".into(), "claude: command not found", false), "claude: command not found");
+        assert_eq!(super::reply_with_stderr("parcial".into(), "error: x", false), "parcial\n\nerror: x");
+        assert_eq!(super::reply_with_stderr("".into(), warn, true), warn);
+        assert_eq!(super::reply_with_stderr("ok".into(), "", false), "ok");
+    }
+
     use super::*;
 
     #[test]
