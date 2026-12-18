@@ -16,15 +16,15 @@ pub fn api() -> String { format!("{}/api", auth::api_url().trim_end_matches('/')
 
 /// `_hf_agents_get <ruta>` (curl -s -m 20): cuerpo, o "" si no hubo respuesta.
 fn get(path: &str) -> String {
-    let r = crate::core::api::client(20).get(format!("{}/{path}", api()))
-        .header("Authorization", format!("Bearer {}", auth::token())).send();
+    let r = crate::core::api::with_tz(crate::core::api::client(20).get(format!("{}/{path}", api()))
+        .header("Authorization", format!("Bearer {}", auth::token()))).send();
     match r { Ok(r) => r.text().unwrap_or_default(), Err(_) => String::new() }
 }
 
 /// `_hf_agents_post <ruta> <json>` (curl -s -m 30)
 fn post(path: &str, body: &str) -> String {
-    let r = crate::core::api::client(30).post(format!("{}/{path}", api()))
-        .header("Authorization", format!("Bearer {}", auth::token()))
+    let r = crate::core::api::with_tz(crate::core::api::client(30).post(format!("{}/{path}", api()))
+        .header("Authorization", format!("Bearer {}", auth::token())))
         .header("Content-Type", "application/json").body(body.to_string()).send();
     match r { Ok(r) => r.text().unwrap_or_default(), Err(_) => String::new() }
 }

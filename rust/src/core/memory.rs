@@ -138,10 +138,11 @@ impl Resp {
 pub fn req(method: &str, path: &str, body: Option<&str>) -> Resp {
     let url = format!("{}/api/{}", auth::api_url().trim_end_matches('/'), path);
     let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET);
-    let mut r = crate::core::api::client(30)
+    let r = crate::core::api::client(30)
         .request(m, &url)
         .header("Authorization", format!("Bearer {}", auth::token()))
         .header("Content-Type", "application/json");
+    let mut r = crate::core::api::with_tz(r);
     if let Ok(org) = std::env::var("HIVEFLOW_ORG_ID") {
         if !org.is_empty() { r = r.header("X-Organization-Id", org); }
     }
