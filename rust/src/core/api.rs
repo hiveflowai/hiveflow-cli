@@ -16,6 +16,33 @@ pub fn client(timeout_secs: u64) -> reqwest::blocking::Client {
         .expect("http client")
 }
 
+/// Zona horaria IANA del sistema (America/Mexico_City) para el header X-Timezone: el backend
+/// la usa para que cada LLM lea la fecha y hora de hoy en la zona del usuario, no en UTC.
+/// Orden: `TZ` (si es un nombre IANA o una ruta .../zoneinfo/<Zona>), luego el enlace
+/// `/etc/localtime`. Sin zona clara no se manda nada (el backend usa la guardada).
+pub fn timezone() -> Option<String> {
+    static TZ: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    TZ.get_or_init(|| {
+        let from_env = std::env::var("TZ").ok().and_then(|v| iana_from(v.trim_start_matches(':')));
+        from_env.or_else(|| {
+            std::fs::read_link("/etc/localtime").ok().and_then(|p| iana_from(&p.to_string_lossy()))
+        })
+    }).clone()
+}
+
+/// "America/Mexico_City", "UTC" o una ruta que termina en zoneinfo/<Zona> → la zona; si no, None.
+fn iana_from(raw: &str) -> Option<String> {
+    let name = match raw.rfind("zoneinfo/") { Some(i) => &raw[i + 9..], None => raw };
+    let ok_chars = name.chars().all(|c| c.is_ascii_alphanumeric() || "/_-+".contains(c));
+    let looks_iana = name.contains('/') || name == "UTC" || name == "GMT";
+    if !name.is_empty() && name.len() <= 64 && ok_chars && looks_iana && !name.starts_with('/') { Some(name.to_string()) } else { None }
+}
+
+/// Agrega X-Timezone a una petición a nuestra API.
+pub fn with_tz(req: reqwest::blocking::RequestBuilder) -> reqwest::blocking::RequestBuilder {
+    match timezone() { Some(tz) => req.header("X-Timezone", tz), None => req }
+}
+
 pub fn base_url() -> String {
     let b = config::get_str(".tickets.api_url");
     let b = if b.is_empty() {
@@ -52,6 +79,7 @@ pub fn call(method: &str, path: &str, body: Option<&str>) -> Value {
         .request(m, &url)
         .header("Authorization", format!("Bearer {}", auth::token()))
         .header("Content-Type", "application/json");
+    req = with_tz(req);
     let org = config::get_str(".tickets.org_id");
     let ws = config::get_str(".tickets.workspace_id");
     if !org.is_empty() { req = req.header("X-Organization-Id", org); }
@@ -77,10 +105,25 @@ pub fn raw(method: &str, url_path: &str, body: Option<&Value>, timeout_secs: u64
     let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET);
     let mut req = client(timeout_secs).request(m, &url);
     let tok = auth::token();
-    if !tok.is_empty() { req = req.header("Authorization", format!("Bearer {tok}")); }
+    if !tok.is_empty() { req = with_tz(req.header("Authorization", format!("Bearer {tok}"))); }
     if let Some(b) = body { req = req.header("Content-Type", "application/json").body(b.to_string()); }
     match req.send() {
         Ok(r) => { let s = r.status().as_u16(); (s, r.text().unwrap_or_default()) }
         Err(_) => (0, String::new()),
+    }
+}
+
+#[cfg(test)]
+mod tz_tests {
+    use super::iana_from;
+    #[test]
+    fn zona_iana_desde_tz_o_ruta() {
+        assert_eq!(iana_from("America/Mexico_City").as_deref(), Some("America/Mexico_City"));
+        assert_eq!(iana_from("/var/db/timezone/zoneinfo/America/Bogota").as_deref(), Some("America/Bogota"));
+        assert_eq!(iana_from("/usr/share/zoneinfo/Etc/UTC").as_deref(), Some("Etc/UTC"));
+        assert_eq!(iana_from("UTC").as_deref(), Some("UTC"));
+        assert_eq!(iana_from("CST6CDT"), None);
+        assert_eq!(iana_from("EST5EDT,M3.2.0,M11.1.0"), None);
+        assert_eq!(iana_from(""), None);
     }
 }
