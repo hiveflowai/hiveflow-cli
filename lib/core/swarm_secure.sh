@@ -186,12 +186,25 @@ swarm_redis() {
         [ -n "$cert" ] && opts+=(--cert "$cert")
         [ -n "$key" ] && opts+=(--key "$key")
     fi
-    local pf
+    local pf user=""
     pf="$(swarm_redis_pass_file)"
+    # Usuario ACL: un hijo enrolado entra como dev-<nombre> con una contraseña
+    # derivada de su llave (swarm_secure_acl_pass); lo de enrolamiento va con el
+    # usuario de role.json (.redis_user, p. ej. "enroll"). Sin usuario = default.
+    local acl_user=""
+    acl_user="$(swarm_secure_acl_self_user "$@")"
+    if [ -n "$acl_user" ]; then
+        user="$acl_user"
+    elif [ -f "$role_file" ]; then
+        user="$(jq -r '.redis_user // empty' "$role_file" 2>/dev/null)"
+    fi
+    [ -n "$user" ] && opts+=(--user "$user")
     # Subshell: la contraseña vive solo en el entorno de este redis-cli.
     # SWARM_REDIS_TIMEOUT=<s> limita la llamada (p. ej. pings de conectividad).
     (
-        if [ -z "${REDISCLI_AUTH:-}" ] && [ -r "$pf" ]; then
+        if [ -z "${REDISCLI_AUTH:-}" ] && [ -n "$acl_user" ]; then
+            REDISCLI_AUTH="$(swarm_secure_acl_pass "$(swarm_secure_self_key_file)")"; export REDISCLI_AUTH
+        elif [ -z "${REDISCLI_AUTH:-}" ] && [ -r "$pf" ]; then
             REDISCLI_AUTH="$(cat "$pf")"; export REDISCLI_AUTH
         fi
         if [ -n "${SWARM_REDIS_TIMEOUT:-}" ]; then
@@ -200,6 +213,108 @@ swarm_redis() {
             redis-cli "${opts[@]}" "$@"
         fi
     )
+}
+
+# ─── Redis ACL: un usuario por device ─────────────────────────
+# Cada hijo enrolado entra como dev-<nombre>. Su contraseña se deriva de su
+# llave de device (HMAC, dominio propio), así que no se reparte nada nuevo: el
+# parent y el hijo ya la tienen desde el enrolamiento. Solo puede leer su fila y
+# su latido, mandar acks/inbox y re-enrolarse; no ve las colas de los demás.
+# El usuario "enroll" (contraseña compartida, archivo redis.pass del hijo) solo
+# puede pedir enrolamiento. El default (parent) conserva acceso completo.
+
+swarm_secure_acl_pass() {
+    local kf="$1"
+    [ -s "$kf" ] || return 1
+    printf 'hfswarm-redis-acl-v1' | swarm_secure_hmac "$(cat "$kf")"
+}
+
+# Imprime dev-<nombre> si este device es un hijo enrolado con ACL activo y la
+# llamada no es de enrolamiento (que usa el usuario de role.json).
+swarm_secure_acl_self_user() {
+    local role_file="${SWARM_ROLE_FILE:-$SWARM_DIR/role.json}" a
+    [ -f "$role_file" ] || return 0
+    [ "$(jq -r '(.role // "") + ":" + ((.redis_acl // false)|tostring)' "$role_file" 2>/dev/null)" = "child:true" ] || return 0
+    [ -s "$(swarm_secure_self_key_file)" ] || return 0
+    for a in "$@"; do case "$a" in asis:enroll:*) return 0 ;; esac; done
+    local name; name="$(jq -r '.name // empty' "$role_file" 2>/dev/null)"
+    _ss_valid_name "$name" && printf 'dev-%s' "$name"
+}
+
+_ss_acl_hash() { printf '%s' "$1" | _ss_sha256_hex; }
+
+# Reglas del usuario de un device (Redis 6.0: sin restricción de canales).
+swarm_secure_acl_rules() {
+    local n="$1"
+    printf '%s\n' reset on resetkeys \
+        "~asis:worker:${n}" "~asis:worker:${n}:heartbeat" "~asis:ack:*" \
+        "~asis:enroll:queue" "~asis:enroll:ack:${n}" "~asis:*:inbox:*" \
+        -@all +ping +brpop +lpush +set +get +expire +ltrim +lrange +llen +publish +subscribe
+}
+
+# Parent: crea/actualiza el usuario ACL del device y persiste (ACL SAVE).
+swarm_secure_acl_set_device() {
+    local n="$1" kf pass host
+    _ss_valid_name "$n" || { echo "bad device name" >&2; return 1; }
+    kf="$(swarm_secure_device_key_file "$n")"
+    pass="$(swarm_secure_acl_pass "$kf")" || { echo "no key for $n" >&2; return 1; }
+    host="$(jq -r '.redis_host // .ip // "127.0.0.1"' "${SWARM_ROLE_FILE:-$SWARM_DIR/role.json}" 2>/dev/null)"
+    local -a rules
+    mapfile -t rules < <(swarm_secure_acl_rules "$n")
+    swarm_redis "$host" ACL SETUSER "dev-$n" "${rules[@]}" "#$(_ss_acl_hash "$pass")" >/dev/null || return 1
+    unset pass
+    swarm_redis "$host" ACL SAVE >/dev/null || return 1
+    swarm_secure_audit "$n" "-" "acl" "set" "dev-$n"
+}
+
+swarm_secure_acl_del_device() {
+    local n="$1" host
+    _ss_valid_name "$n" || return 1
+    host="$(jq -r '.redis_host // .ip // "127.0.0.1"' "${SWARM_ROLE_FILE:-$SWARM_DIR/role.json}" 2>/dev/null)"
+    swarm_redis "$host" ACL DELUSER "dev-$n" >/dev/null 2>&1 || true
+    swarm_redis "$host" ACL SAVE >/dev/null 2>&1 || true
+}
+
+# Parent: usuarios para todos los devices con llave.
+swarm_secure_acl_sync() {
+    local f n ok=0 bad=0
+    for f in "$SWARM_SECURE_DIR"/keys/*.key; do
+        [ -e "$f" ] || continue
+        n="$(basename "$f" .key)"
+        if swarm_secure_acl_set_device "$n"; then ok=$((ok+1)); echo "  ✓ dev-$n"; else bad=$((bad+1)); echo "  ✗ dev-$n" >&2; fi
+    done
+    echo "$(hf_t "ACL users updated: $ok ok, $bad failed" "Usuarios ACL actualizados: $ok ok, $bad fallaron")"
+    [ "$bad" -eq 0 ]
+}
+
+# Parent: genera el users.acl inicial (solo hashes, nunca contraseñas en claro)
+# con una contraseña NUEVA para el parent (default) y otra para "enroll".
+# Las contraseñas quedan en archivos 0600; la vieja compartida deja de servir.
+swarm_secure_acl_init() {
+    swarm_secure_init_dirs
+    local out="$SWARM_SECURE_DIR/users.acl" pp ep
+    pp="$SWARM_SECURE_DIR/redis.pass.next"
+    ep="$SWARM_SECURE_DIR/redis-enroll.pass"
+    [ -s "$pp" ] || _ss_rand_hex 32 | _ss_write_secret "$pp"
+    [ -s "$ep" ] || _ss_rand_hex 32 | _ss_write_secret "$ep"
+    {
+        printf 'user default on #%s ~* +@all\n' "$(_ss_acl_hash "$(cat "$pp")")"
+        printf 'user enroll on #%s resetkeys ~asis:enroll:queue ~asis:enroll:ack:* -@all +ping +lpush +brpop\n' "$(_ss_acl_hash "$(cat "$ep")")"
+    } | _ss_write_secret "$out"
+    echo "$(hf_t "Wrote $out (hashes only)." "Escribí $out (solo hashes).")"
+    echo "$(hf_t "After installing it, activate the new parent password with: /swarm secure acl activate" "Después de instalarlo, activa la nueva contraseña del parent con: /swarm secure acl activate")"
+}
+
+# Parent: tras reiniciar Redis con el aclfile, la contraseña nueva pasa a ser
+# redis.pass y se crean los usuarios de los devices.
+swarm_secure_acl_activate() {
+    local pp="$SWARM_SECURE_DIR/redis.pass.next" pf
+    pf="$(swarm_redis_pass_file)"
+    if [ -s "$pp" ]; then
+        cp -p "$pf" "$pf.old" 2>/dev/null || true
+        _ss_write_secret "$pf" < "$pp" && rm -f "$pp"
+    fi
+    swarm_secure_acl_sync
 }
 
 # Genera CA + certificado de servidor (SAN 127.0.0.1 + IP del swarm).
@@ -634,6 +749,8 @@ swarm_secure_enroll_issue() {
     [ -n "$enc" ] || { unset secret; return 1; }
     printf '%s' "$secret" | _ss_write_secret "$(swarm_secure_device_key_file "$name")"
     unset secret
+    # Usuario ACL propio (si Redis tiene aclfile; si no, no pasa nada).
+    swarm_secure_acl_set_device "$name" >/dev/null 2>&1 || true
     proof="$(printf 'hfswarm-enroll-ack-v1\n%s\n%s\n%s' "$name" "$nonce" "$(printf '%s' "$enc" | _ss_sha256_hex)" \
         | swarm_secure_hmac "$(_ss_token_key "$token")")"
     jq -nc --arg e "$enc" --arg p "$proof" --arg fp "$(swarm_secure_pubkey_fp "$pub")" \
@@ -665,6 +782,7 @@ swarm_secure_help() {
 
   redis-setup --ip <ip> [--tls]     (parent) $(hf_t "requirepass + protected-mode + bind (+TLS)" "requirepass + protected-mode + bind (+TLS)")
   send <device> <type> ['{args}']   (parent) $(hf_t "send a signed task" "enviar una tarea firmada")
+  acl init|activate|sync|set <dev>  (parent) $(hf_t "one Redis ACL user per device" "un usuario ACL de Redis por device")
   rekey <device>                    (parent) $(hf_t "revoke the device key (re-enroll needed)" "revocar la llave del device (requiere re-enrolar)")
   policy [show]                     (child)  $(hf_t "show local policy" "ver política local")
   policy set allow_shell|claude_dangerous true|false
@@ -693,6 +811,7 @@ swarm_secure_cmd() {
         rekey)
             _ss_valid_name "${1:-}" || { echo "usage: rekey <device>" >&2; return 1; }
             rm -f "$(swarm_secure_device_key_file "$1")"
+            swarm_secure_acl_del_device "$1"
             swarm_secure_audit "$1" "-" "rekey" "revoked" "operator"
             echo "$(hf_t "Key revoked. Re-enroll '$1' with: /swarm enroll register (on the child)" "Llave revocada. Re-enrola '$1' con: /swarm enroll register (en el hijo)")" ;;
         policy)
@@ -705,6 +824,14 @@ swarm_secure_cmd() {
             local dev="${1:-}" n="${2:-50}"
             if [ -n "$dev" ]; then tail -n "$n" "$SWARM_AUDIT_DIR/$dev.log" 2>/dev/null
             else tail -n "$n" "$SWARM_AUDIT_DIR"/*.log 2>/dev/null; fi ;;
+        acl)
+            case "${1:-}" in
+                init)     swarm_secure_acl_init ;;
+                activate) swarm_secure_acl_activate ;;
+                sync)     swarm_secure_acl_sync ;;
+                set)      swarm_secure_acl_set_device "${2:-}" ;;
+                *) echo "usage: /swarm secure acl init|activate|sync|set <device>" >&2; return 1 ;;
+            esac ;;
         status) swarm_secure_status ;;
         ""|help|-h|--help) swarm_secure_help ;;
         *) swarm_secure_help; return 1 ;;
