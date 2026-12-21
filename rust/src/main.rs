@@ -39,7 +39,7 @@ pub fn logical_cwd() -> String {
 
 fn help() {
     ui::banner();
-    let lines_es = [
+    let lines_es: &[&str] = &[
         "  hiveflow                REPL interactivo",
         "  hiveflow -p \"prompt\"    Petición única (usa el router/tool activo)",
         "  hiveflow agent \"prompt\"  Agente nativo one-shot (embebible: stdout = respuesta)",
@@ -52,6 +52,7 @@ fn help() {
         "  hiveflow proactive <agente> [on|off] [--hour H]   Ideas cada mañana",
         "  hiveflow mail <agente> [read|send|reply|setup|trust …]   El correo del agente (hiveflow mail help)",
         "  hiveflow brain [ls|search|read|write|rm|graph]   El cerebro de tu organización (hiveflow brain help)",
+        "  hiveflow switch [status|off …]   Interruptor maestro de seguridad: ver capas y apagar (encender, solo una persona en la app · hiveflow switch help)",
         "  hiveflow telemetry [on|off|status]   Estadísticas de uso anónimas (HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1 las apagan)",
         "  hiveflow --version      Versión",
         "",
@@ -60,7 +61,7 @@ fn help() {
         "",
         "  Dentro del REPL: /help lista todos los comandos.",
     ];
-    let lines_en = [
+    let lines_en: &[&str] = &[
         "  hiveflow                Interactive REPL",
         "  hiveflow -p \"prompt\"    One-off request (uses the active router/tool)",
         "  hiveflow agent \"prompt\"  Native agent one-shot (embeddable: stdout = response)",
@@ -73,6 +74,7 @@ fn help() {
         "  hiveflow proactive <agent> [on|off] [--hour H]   Ideas every morning",
         "  hiveflow mail <agent> [read|send|reply|setup|trust …]   The agent's email (hiveflow mail help)",
         "  hiveflow brain [ls|search|read|write|rm|graph]   Your organization's Brain (hiveflow brain help)",
+        "  hiveflow switch [status|off …]   Security master switch: see the layers and turn them off (only a person in the app turns them on · hiveflow switch help)",
         "  hiveflow telemetry [on|off|status]   Anonymous usage stats (HIVEFLOW_TELEMETRY=0 / DO_NOT_TRACK=1 turn them off)",
         "  hiveflow --version      Version",
         "",
@@ -174,6 +176,7 @@ fn main() {
         "proactive" => core::tabs::proactive_cmd(&rest),
         "mail" => core::mail::cmd(&rest),
         "brain" => core::brain::cmd(&rest),
+        "switch" => core::switch::cmd(&rest),
         "env" => auth::env_cmd(&rest),
         "loop" => core::loops::cmd(&rest),
         "deploy" => core::deploy::cmd(&rest),
@@ -208,6 +211,9 @@ fn main() {
             1
         }
     };
+    // Interruptor maestro: un comando frenado por un 423 (core::api::check_switch) sale con su
+    // propio código. El REPL sigue vivo y avisa en cada comando.
+    let code = if !first.is_empty() && core::api::switch_blocked() { core::api::SWITCH_EXIT } else { code };
     core::telemetry::record_command(first, code, started.elapsed());
     std::process::exit(code);
 }

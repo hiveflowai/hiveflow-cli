@@ -53,6 +53,10 @@ pub fn handler(input: &Value) -> ToolOutput {
     match status {
         200 => {}
         401 | 403 => return fail(format!("hiveflow_mode: not authorized (HTTP {status}); run /login")),
+        423 if crate::core::api::check_switch(status, &text) => {
+            let scope = crate::core::api::switch_scope(status, &text).unwrap_or_default();
+            return fail(format!("hiveflow_mode: {} {}", crate::core::api::switch_message(&scope), crate::core::api::switch_hint()));
+        }
         402 => return fail("hiveflow_mode: not enough credits".into()),
         404 => return fail("hiveflow_mode: this backend does not support HiveFlow Mode yet".into()),
         503 => return fail("hiveflow_mode: sandboxes are disabled on this backend".into()),
