@@ -194,6 +194,62 @@ jq -n '{role:"child", redis_tls:true, redis_cacert:"/x/ca.crt"}' > "$SWARM_DIR/r
 SWARM_ROLE_FILE="$SWARM_DIR/role.json" swarm_redis 10.0.0.1 PING >/dev/null
 grep -q -- '--tls --cacert /x/ca.crt' "$FAKE_REDIS_LOG" || fail "tls flags missing"
 ok "redis --tls/--cacert used when configured"
+
+# ── Redis ACL: un usuario por device ────────────────────────
+SELF_KEY_BAK="$TMP_DIR/self.key.bak"; cp -p "$(swarm_secure_self_key_file)" "$SELF_KEY_BAK" 2>/dev/null || true
+printf '%064d' 7 | _ss_write_secret "$(swarm_secure_self_key_file)"
+p1="$(swarm_secure_acl_pass "$(swarm_secure_self_key_file)")"
+p2="$(swarm_secure_acl_pass "$(swarm_secure_self_key_file)")"
+[ -n "$p1" ] && [ "$p1" = "$p2" ] || fail "acl pass not deterministic"
+[ "$p1" != "$(cat "$(swarm_secure_self_key_file)")" ] || fail "acl pass equals the device key"
+ok "acl password derived from the device key (deterministic, not the key itself)"
+jq -n '{role:"child", name:"rbx", redis_acl:true, redis_user:"enroll"}' > "$SWARM_DIR/role.json"
+: > "$FAKE_REDIS_LOG"
+SWARM_ROLE_FILE="$SWARM_DIR/role.json" swarm_redis 10.0.0.1 BRPOP asis:worker:rbx 5 >/dev/null
+grep -q -- '--user dev-rbx' "$FAKE_REDIS_LOG" || fail "enrolled child should use dev-<name>"
+grep -q "$p1" "$FAKE_REDIS_LOG" && fail "acl password leaked to argv"
+grep -q 'AUTH_ENV: set' "$FAKE_REDIS_LOG" || fail "acl password not in REDISCLI_AUTH"
+: > "$FAKE_REDIS_LOG"
+SWARM_ROLE_FILE="$SWARM_DIR/role.json" swarm_redis 10.0.0.1 LPUSH asis:enroll:queue x >/dev/null
+grep -q -- '--user enroll' "$FAKE_REDIS_LOG" || fail "enrollment should use the enroll user"
+ok "enrolled child uses dev-<name>; enrollment calls use the enroll user"
+rules="$(swarm_secure_acl_rules rbx | tr '\n' ' ')"
+case "$rules" in *"~*"*|*"+@all"*|*"~asis:worker:*"*) fail "acl rules too broad: $rules" ;; esac
+case "$rules" in *"-@all"*"+brpop"*) ;; *) fail "acl rules: $rules" ;; esac
+ok "acl rules: deny-all base, only own queue/heartbeat + acks/enroll/inbox"
+rm -f "$SWARM_DIR/role.json" "$(swarm_secure_self_key_file)"
+[ -s "$SELF_KEY_BAK" ] && cp -p "$SELF_KEY_BAK" "$(swarm_secure_self_key_file)"
+
+# Integración con un redis-server real (si está instalado): el usuario del device
+# lee su fila pero no la de otro device ni puede usar ACL/KEYS.
+REAL_RS="$(PATH="${PATH#"$TMP_DIR/bin:"}" command -v redis-server || true)"
+REAL_RC="$(PATH="${PATH#"$TMP_DIR/bin:"}" command -v redis-cli || true)"
+if [ -n "$REAL_RS" ] && [ -n "$REAL_RC" ]; then
+    port=$(( 20000 + RANDOM % 20000 ))
+    : > "$TMP_DIR/users.acl"
+    "$REAL_RS" --port "$port" --bind 127.0.0.1 --save "" --appendonly no --aclfile "$TMP_DIR/users.acl" --daemonize yes --pidfile "$TMP_DIR/rs.pid" --dir "$TMP_DIR" >/dev/null
+    for _ in 1 2 3 4 5 6 7 8 9 10; do "$REAL_RC" -p "$port" PING >/dev/null 2>&1 && break; sleep 0.2; done
+    printf '%064d' 9 > "$TMP_DIR/k"
+    dp="$(swarm_secure_acl_pass "$TMP_DIR/k")"
+    mapfile -t R < <(swarm_secure_acl_rules rbx)
+    "$REAL_RC" -p "$port" ACL SETUSER dev-rbx "${R[@]}" "#$(_ss_acl_hash "$dp")" >/dev/null
+    rc() { REDISCLI_AUTH="$dp" "$REAL_RC" -p "$port" --user dev-rbx --no-auth-warning "$@" 2>&1; }
+    [ "$(rc LPUSH asis:worker:rbx hi)" = 1 ] || fail "device cannot push to own queue"
+    [ "$(rc SET asis:worker:rbx:heartbeat 1)" = OK ] || fail "device cannot set own heartbeat"
+    for c in "LPUSH asis:worker:other x" "BRPOP asis:worker:other 1" "KEYS *" "ACL LIST"; do
+        # shellcheck disable=SC2086
+        out="$(set -f; rc $c)"; case "$out" in *NOPERM*) ;; *) fail "device allowed: $c -> $out" ;; esac
+    done
+    # Como en producción, el default también tiene contraseña: un hijo con la
+    # contraseña equivocada no cae a un usuario con permisos.
+    "$REAL_RC" -p "$port" ACL SETUSER default on '>adminpw' >/dev/null
+    out="$(REDISCLI_AUTH=wrong "$REAL_RC" -p "$port" --user dev-rbx --no-auth-warning BRPOP asis:worker:rbx 1 2>&1 || true)"
+    case "$out" in *WRONGPASS*NOAUTH*|*NOAUTH*) ;; *) fail "wrong password accepted: $out" ;; esac
+    REDISCLI_AUTH=adminpw "$REAL_RC" -p "$port" --no-auth-warning SHUTDOWN NOSAVE >/dev/null 2>&1 || kill "$(cat "$TMP_DIR/rs.pid")" 2>/dev/null || true
+    ok "real redis: device user limited to its own queue (other queues, KEYS, ACL denied)"
+else
+    echo "  skip - redis-server not installed: ACL integration"
+fi
 rm -f "$SWARM_DIR/role.json"
 out="$(swarm_secure_redis_setup --ip 0.0.0.0 2>&1)" && fail "redis-setup accepted 0.0.0.0"
 out="$(swarm_secure_redis_setup --ip 100.78.133.37 2>&1)"
