@@ -22,6 +22,7 @@ pub mod resources;
 pub mod review;
 pub mod router;
 pub mod shell;
+pub mod switch;
 pub mod sys;
 pub mod tabs;
 pub mod telemetry;

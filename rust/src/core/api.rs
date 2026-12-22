@@ -4,8 +4,9 @@
 //! - Desenvuelve `{success, data}` → `data`.
 //! - `HF_API_STUB=<ejecutable>`: igual que en bash, se invoca `stub METHOD PATH BODY`
 //!   y su stdout es la respuesta (para pruebas).
-use crate::core::{auth, config};
+use crate::core::{auth, config, i18n::{is_es, t}};
 use serde_json::Value;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub fn client(timeout_secs: u64) -> reqwest::blocking::Client {
@@ -68,7 +69,11 @@ pub fn call(method: &str, path: &str, body: Option<&str>) -> Value {
                 .args([method, path, body.unwrap_or("")])
                 .output();
             return match out {
-                Ok(o) => serde_json::from_slice::<Value>(&o.stdout).map(unwrap).unwrap_or(Value::Null),
+                Ok(o) => {
+                    // El stub no da status: un cuerpo con code master_switch_engaged cuenta como 423
+                    check_switch(423, &String::from_utf8_lossy(&o.stdout));
+                    serde_json::from_slice::<Value>(&o.stdout).map(unwrap).unwrap_or(Value::Null)
+                }
                 Err(_) => Value::Null,
             };
         }
@@ -85,8 +90,11 @@ pub fn call(method: &str, path: &str, body: Option<&str>) -> Value {
     if !org.is_empty() { req = req.header("X-Organization-Id", org); }
     if !ws.is_empty() { req = req.header("X-Workspace-Id", ws); }
     if let Some(b) = body { if !b.is_empty() { req = req.body(b.to_string()); } }
-    match req.send().and_then(|r| r.text()) {
-        Ok(t) => serde_json::from_str::<Value>(&t).map(unwrap).unwrap_or(Value::Null),
+    match req.send().and_then(|r| { let s = r.status().as_u16(); r.text().map(|t| (s, t)) }) {
+        Ok((s, t)) => {
+            if check_switch(s, &t) { return Value::Null; }
+            serde_json::from_str::<Value>(&t).map(unwrap).unwrap_or(Value::Null)
+        }
         Err(_) => Value::Null,
     }
 }
@@ -108,8 +116,103 @@ pub fn raw(method: &str, url_path: &str, body: Option<&Value>, timeout_secs: u64
     if !tok.is_empty() { req = with_tz(req.header("Authorization", format!("Bearer {tok}"))); }
     if let Some(b) = body { req = req.header("Content-Type", "application/json").body(b.to_string()); }
     match req.send() {
-        Ok(r) => { let s = r.status().as_u16(); (s, r.text().unwrap_or_default()) }
+        Ok(r) => { let s = r.status().as_u16(); let t = r.text().unwrap_or_default(); check_switch(s, &t); (s, t) }
         Err(_) => (0, String::new()),
+    }
+}
+
+// ── Interruptor maestro (HTTP 423 master_switch_engaged) ─────────────────────
+// Con una capa apagada el backend responde 423 a todo lo que no sea una persona con
+// sesión. El CLI entra con una API key: puede apagar y ver el estado, nunca encender.
+// Aquí se reconoce esa respuesta en un solo lugar, se explica una vez y el proceso
+// termina con SWITCH_EXIT (ver main.rs).
+
+/// Código de salida de un comando frenado por el interruptor maestro.
+pub const SWITCH_EXIT: i32 = 4;
+pub const SWITCH_CODE: &str = "master_switch_engaged";
+
+static SWITCH_HIT: AtomicBool = AtomicBool::new(false);
+static SWITCH_SHOWN: AtomicBool = AtomicBool::new(false);
+
+/// Capa que frena la petición (`platform | organization | user | device`, "" si el
+/// backend no la dice) cuando la respuesta es un 423 `master_switch_engaged`.
+pub fn switch_scope(status: u16, body: &str) -> Option<String> {
+    if status != 423 { return None; }
+    let v: Value = serde_json::from_str(body).ok()?;
+    if v.get("code").and_then(Value::as_str) != Some(SWITCH_CODE) { return None; }
+    Some(v.get("scope").and_then(Value::as_str).unwrap_or("").to_string())
+}
+
+/// Mensaje por capa en el idioma dado (mismos textos que la app; "personal" = "user").
+pub fn switch_text(scope: &str, es: bool) -> &'static str {
+    let (en, sp) = match scope {
+        "platform" => ("Hiveflow is paused for security. Nothing runs until Hiveflow turns it back on.",
+            "Hiveflow está en pausa por seguridad. Nada corre hasta que Hiveflow lo encienda."),
+        "organization" => ("The master switch of this organization is off. An owner or admin must turn it back on in the Hiveflow app.",
+            "El interruptor maestro de esta organización está apagado. Un dueño o admin debe encenderlo en la app de Hiveflow."),
+        "user" | "personal" => ("Your personal master switch is off. Turn it back on in the Hiveflow app: Settings → Security.",
+            "Tu interruptor maestro personal está apagado. Enciéndelo en la app de Hiveflow: Ajustes → Seguridad."),
+        "device" => ("This CLI is switched off from Hiveflow. Turn it back on in the Hiveflow app: Settings → Security.",
+            "Este CLI está apagado desde Hiveflow. Enciéndelo en la app de Hiveflow: Ajustes → Seguridad."),
+        _ => ("The Hiveflow master switch is off.", "El interruptor maestro de Hiveflow está apagado."),
+    };
+    if es { sp } else { en }
+}
+
+pub fn switch_message(scope: &str) -> String { switch_text(scope, is_es()).to_string() }
+
+/// Segunda línea, igual para todas las capas: quién puede encender y cómo ver el estado.
+pub fn switch_hint() -> String {
+    t("Only a signed-in person can turn it back on (web, mobile or desktop app); the CLI cannot. See the state: hiveflow switch status",
+      "Solo una persona con sesión iniciada puede encenderlo (web, móvil o escritorio); el CLI no puede. Ver el estado: hiveflow switch status")
+}
+
+/// Revisa una respuesta de nuestra API. Si es el 423 del interruptor maestro lo anota,
+/// lo explica en stderr (una vez por comando) y devuelve true.
+pub fn check_switch(status: u16, body: &str) -> bool {
+    let Some(scope) = switch_scope(status, body) else { return false };
+    SWITCH_HIT.store(true, Ordering::Relaxed);
+    if !SWITCH_SHOWN.swap(true, Ordering::Relaxed) {
+        eprintln!("  {}✗{} {}", crate::core::ui::RED, crate::core::ui::RESET, switch_message(&scope));
+        eprintln!("  {}{}{}", crate::core::ui::DIM, switch_hint(), crate::core::ui::RESET);
+    }
+    true
+}
+
+/// ¿Alguna petición de este proceso fue frenada por el interruptor maestro?
+pub fn switch_blocked() -> bool { SWITCH_HIT.load(Ordering::Relaxed) }
+
+/// El REPL lo llama antes de cada comando: el aviso vuelve a salir si sigue apagado.
+pub fn switch_reset() { SWITCH_HIT.store(false, Ordering::Relaxed); SWITCH_SHOWN.store(false, Ordering::Relaxed); }
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+
+    #[test]
+    fn reconoce_solo_el_423_del_interruptor() {
+        let b = r#"{"success":false,"code":"master_switch_engaged","scope":"user","message":"x","masterSwitch":{}}"#;
+        assert_eq!(switch_scope(423, b).as_deref(), Some("user"));
+        assert_eq!(switch_scope(423, r#"{"code":"master_switch_engaged"}"#).as_deref(), Some(""));
+        // otro 423 (flujo protegido), otro status o un cuerpo que no es JSON no cuentan
+        assert_eq!(switch_scope(423, r#"{"code":"FLOW_PROTECTED"}"#), None);
+        assert_eq!(switch_scope(403, b), None);
+        assert_eq!(switch_scope(423, "<html>"), None);
+    }
+
+    #[test]
+    fn mensaje_por_capa_en_los_dos_idiomas() {
+        assert!(switch_text("user", false).starts_with("Your personal master switch is off."));
+        assert_eq!(switch_text("personal", false), switch_text("user", false));
+        assert!(switch_text("organization", false).contains("owner or admin"));
+        assert!(switch_text("device", false).starts_with("This CLI is switched off"));
+        assert!(switch_text("platform", false).starts_with("Hiveflow is paused for security."));
+        assert_eq!(switch_text("otra", false), "The Hiveflow master switch is off.");
+        assert!(switch_text("user", true).starts_with("Tu interruptor maestro personal está apagado."));
+        assert!(switch_text("organization", true).contains("dueño o admin"));
+        assert!(switch_text("device", true).starts_with("Este CLI está apagado"));
+        assert!(switch_text("platform", true).starts_with("Hiveflow está en pausa por seguridad."));
+        assert_eq!(switch_text("", true), "El interruptor maestro de Hiveflow está apagado.");
     }
 }
 

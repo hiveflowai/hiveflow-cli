@@ -14,11 +14,19 @@ use std::time::Duration;
 /// hf_agents_api: `${HIVEFLOW_API_URL%/}/api`
 pub fn api() -> String { format!("{}/api", auth::api_url().trim_end_matches('/')) }
 
+/// Cuerpo de la respuesta; un 423 del interruptor maestro se explica ahí mismo (api::check_switch).
+fn checked(r: reqwest::blocking::Response) -> String {
+    let code = r.status().as_u16();
+    let body = r.text().unwrap_or_default();
+    crate::core::api::check_switch(code, &body);
+    body
+}
+
 /// `_hf_agents_get <ruta>` (curl -s -m 20): cuerpo, o "" si no hubo respuesta.
 fn get(path: &str) -> String {
     let r = crate::core::api::with_tz(crate::core::api::client(20).get(format!("{}/{path}", api()))
         .header("Authorization", format!("Bearer {}", auth::token()))).send();
-    match r { Ok(r) => r.text().unwrap_or_default(), Err(_) => String::new() }
+    match r { Ok(r) => checked(r), Err(_) => String::new() }
 }
 
 /// `_hf_agents_post <ruta> <json>` (curl -s -m 30)
@@ -26,7 +34,7 @@ fn post(path: &str, body: &str) -> String {
     let r = crate::core::api::with_tz(crate::core::api::client(30).post(format!("{}/{path}", api()))
         .header("Authorization", format!("Bearer {}", auth::token())))
         .header("Content-Type", "application/json").body(body.to_string()).send();
-    match r { Ok(r) => r.text().unwrap_or_default(), Err(_) => String::new() }
+    match r { Ok(r) => checked(r), Err(_) => String::new() }
 }
 
 fn json(s: &str) -> Value { serde_json::from_str(s).unwrap_or(Value::Null) }

@@ -118,7 +118,11 @@ fn post(url: &str, headers: &[(&str, String)], body: &Value, secs: u64) -> Strin
     let Ok(c) = reqwest::blocking::Client::builder().timeout(Duration::from_secs(secs)).build() else { return String::new() };
     let mut r = c.post(url);
     for (k, v) in headers { r = r.header(*k, v); }
-    r.body(body.to_string()).send().ok().and_then(|x| x.text().ok()).unwrap_or_default()
+    let Ok(resp) = r.body(body.to_string()).send() else { return String::new() };
+    let status = resp.status().as_u16();
+    let text = resp.text().unwrap_or_default();
+    crate::core::api::check_switch(status, &text);
+    text
 }
 
 fn truthy(v: Option<&Value>) -> Option<&Value> {

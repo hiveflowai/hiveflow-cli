@@ -117,6 +117,8 @@ In `/mode safe` (the default) every mutating tool asks for confirmation; an exte
 ### 🎫 Support tickets → PR
 | | |
 |---|---|
+| `/switch` · `hiveflow switch [status]` | 🔒 Security master switch: state of each layer (all of Hiveflow, personal, organization), the organizations you administer and your devices, and what is blocking this CLI |
+| `hiveflow switch off [personal \| org [<id>] \| orgs \| device <kind> <id> \| this \| agent <id>] [--reason "…"] [--yes]` | Turn a layer off (asks first unless `--yes`). Turning it back on is only for a signed-in person in the Hiveflow app; a blocked command exits with code 4 |
 | `/tickets setup` | Connect to the Hiveflow backend (API, org, kanban board, support chat) |
 | `/tickets` | List the board's tickets |
 | `/fix <ticket-id> [--dry-run]` | Full pipeline: **1)** reads the ticket and the user's chat → **2)** AI triage (fix / missing info / duplicate / not-a-bug) and which catalog repos it touches → **3)** isolated worktree with branch `fix/<ticketId>` from the repo's base → **4)** implements with agents → **5)** tests → **6)** security review + e2e → **7)** diff guard + PR → notifies the ticket's chat and moves it to **"Espera Aprobación"** (Awaiting Approval) |

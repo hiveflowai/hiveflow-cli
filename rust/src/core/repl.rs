@@ -476,6 +476,7 @@ pub fn help_en() {
     p("  /soul               Who they are (same subcommands) · /help memory");
     p("  /feed <agent>       What it posted for you · /ideas <agent> what it proposes · /goals <agent> what it tracks");
     p("  /proactive <agent>  Ideas every morning: on · off · --hour H");
+    p("  /switch             Security master switch: status · off (only a person in the app turns it on)");
     p("  /mail <agent>       Its own email: inbox · read · send · reply · setup · trust");
     p("");
     p(&format!("  {B}💬 Direct API chat{R} {D}(no CLIs){R}"));
@@ -561,6 +562,7 @@ pub fn help_es() {
     p("  /soul               Quiénes son (mismos subcomandos) · /help memory");
     p("  /feed <agente>      Lo que publicó para ti · /ideas <agente> lo que propone · /goals <agente> lo que sigue");
     p("  /proactive <agente> Ideas cada mañana: on · off · --hour H");
+    p("  /switch             Interruptor maestro de seguridad: status · off (encender, solo una persona en la app)");
     p("  /mail <agente>      Su propio correo: bandeja · read · send · reply · setup · trust");
     p("");
     p(&format!("  {B}💬 Chat directo por API{R} {D}(sin CLIs){R}"));
@@ -734,6 +736,7 @@ fn palette_entries() -> Vec<(String, String)> {
         e("/agents", "Your agent team: list · open a conversation", "Tu equipo de agentes: lista · abre una conversación"),
         e("/memory", "What your agents know about you: list · add · edit · rm · mode", "Lo que tus agentes saben de ti: list · add · edit · rm · mode"),
         e("/soul", "Who your agents are: list · add · edit · rm", "Quiénes son tus agentes: list · add · edit · rm"),
+        e("/switch", "Security master switch: status · off", "Interruptor maestro de seguridad: status · off"),
         e("/feed", "An agent's Feed: posts · pin · rm", "El Feed de un agente: publicaciones · fijar · borrar"),
         e("/ideas", "An agent's Ideas: accept · dismiss · think", "Las Ideas de un agente: aceptar · descartar · pensar"),
         e("/goals", "An agent's Goals: add · done · drop · edit", "Las Goals de un agente: crear · completar · dejar · editar"),
@@ -1349,6 +1352,10 @@ pub fn handle_slash(line: &str) -> i32 {
         "/health" => tools::tools_health(),
         "/status" => status(),
         "/agents" => { agents::cmd(&w); }
+        "/switch" => match split_shell_words(&args) {
+            Some(ws) => { crate::core::switch::cmd(&ws); }
+            None => unclosed(&args),
+        },
         "/memory" | "/soul" => match split_shell_words(&args) {
             Some(ws) => {
                 let mut a = vec![];
@@ -1559,6 +1566,7 @@ pub fn repl(_args: &[String]) -> i32 {
         let Line::Text(line) = line else { break };
         if line.is_empty() { continue; }
         if let Some(ed) = editor.as_mut() { let _ = ed.rl.add_history_entry(line.as_str()); }
+        crate::core::api::switch_reset(); // el aviso del interruptor maestro sale una vez por comando
         // Espejo activo: lo que se teclea aquí también va al hilo (los slash son plomería local).
         if remote::mirror_active() && !line.starts_with('/') {
             let l = line.clone();
