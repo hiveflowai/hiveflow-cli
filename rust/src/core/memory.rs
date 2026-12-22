@@ -148,13 +148,20 @@ pub fn req(method: &str, path: &str, body: Option<&str>) -> Resp {
     }
     if let Some(b) = body { if !b.is_empty() { r = r.body(b.to_string()); } }
     match r.timeout(Duration::from_secs(30)).send() {
-        Ok(resp) => { let code = resp.status().as_u16(); Resp { code, body: resp.text().unwrap_or_default() } }
+        Ok(resp) => {
+            let code = resp.status().as_u16();
+            let body = resp.text().unwrap_or_default();
+            crate::core::api::check_switch(code, &body);
+            Resp { code, body }
+        }
         Err(_) => Resp { code: 0, body: String::new() },
     }
 }
 
 /// `_hf_mem_fail [hint]`: explica en stderr una petición fallida.
 pub fn fail(r: &Resp, hint: &str) {
+    // Interruptor maestro: `req` ya lo explicó (api::check_switch); no repetir un error genérico
+    if crate::core::api::switch_scope(r.code, &r.body).is_some() { return; }
     let msg = r.msg();
     let api = auth::api_url();
     match r.code {

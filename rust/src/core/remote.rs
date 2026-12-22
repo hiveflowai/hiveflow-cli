@@ -353,7 +353,12 @@ fn http(method: &str, url: &str, body: Option<&Value>, timeout: u64) -> Http {
     rq = crate::core::api::with_tz(rq.header("Authorization", format!("Bearer {}", auth::token())));
     if let Some(b) = body { rq = rq.header("Content-Type", "application/json").body(b.to_string()); }
     match rq.send() {
-        Ok(r) => { let code = format!("{:03}", r.status().as_u16()); Http { body: r.text().unwrap_or_default(), code } }
+        Ok(r) => {
+            let status = r.status().as_u16();
+            let body = r.text().unwrap_or_default();
+            crate::core::api::check_switch(status, &body);
+            Http { body, code: format!("{status:03}") }
+        }
         Err(_) => Http { body: String::new(), code: "000".into() },
     }
 }
