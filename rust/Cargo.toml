@@ -1,6 +1,6 @@
 [package]
 name = "hiveflow"
-version = "2.2.1"
+version = "2.3.0"
 edition = "2021"
 description = "Hiveflow CLI (Rust port of hiveflow.sh)"
 license = "UNLICENSED"
