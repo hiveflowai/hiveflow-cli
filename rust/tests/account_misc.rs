@@ -178,3 +178,20 @@ fn swarm_engine_passthrough() {
     std::fs::write(e.path("cfg/config.json"), "{}").unwrap();
     has(&e.run_with(&["swarm", "status"], &envs, None), "Could not download the engine");
 }
+
+/// Login por dispositivo cuando el backend rechaza el inicio: el 429 sale en el idioma del
+/// CLI y cualquier otro error muestra el motivo que manda el backend (`message`).
+#[test]
+fn device_login_start_errors() {
+    let e = Env::new("");
+    std::fs::write(e.path("cfg/config.json"), "{}").unwrap();
+    let run = |rules: &str, lang: &str| {
+        let (_g, url) = bridge(&e, rules);
+        e.run_with(&[], &[("HIVEFLOW_API_URL", &url), ("HIVEFLOW_LANG", lang), ("HF_NO_BROWSER", "1")], Some("2\n"))
+    };
+    let o = run(r#"[{"method":"POST","path":"^/api/auth/cli/device/start","status":429,"body":{"error":"Too many device starts, retry in a minute","message":"Too many device starts, retry in a minute"}}]"#, "es");
+    has(&o, "Demasiados intentos de login desde esta red. Espera un minuto y vuelve a intentar.");
+    let o = run(r#"[{"method":"POST","path":"^/api/auth/cli/device/start","status":503,"body":{"error":"Device queue full, retry shortly","message":"Device queue full, retry shortly"}}]"#, "en");
+    has(&o, "(HTTP 503 from ");
+    has(&o, "): Device queue full, retry shortly. Use option 1 (API token).");
+}

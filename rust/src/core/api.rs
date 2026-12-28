@@ -13,8 +13,21 @@ pub fn client(timeout_secs: u64) -> reqwest::blocking::Client {
     reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(timeout_secs))
         .user_agent(format!("hiveflow-cli/{}", crate::VERSION))
+        .default_headers(lang_headers())
         .build()
         .expect("http client")
+}
+
+/// `Accept-Language` con el idioma del CLI (HIVEFLOW_LANG / `.lang`). El backend lo usa
+/// para los errores de las rutas públicas (middleware/requestLang.js) y, en las rutas con
+/// sesión, cuando el perfil no tiene idioma guardado (middleware/auth.js detectLang).
+/// Sin él, quien usa el CLI en español recibía los errores en inglés.
+pub fn lang_headers() -> reqwest::header::HeaderMap { headers_for(crate::core::i18n::lang()) }
+
+fn headers_for(lang: &'static str) -> reqwest::header::HeaderMap {
+    let mut h = reqwest::header::HeaderMap::new();
+    h.insert(reqwest::header::ACCEPT_LANGUAGE, reqwest::header::HeaderValue::from_static(lang));
+    h
 }
 
 /// Zona horaria IANA del sistema (America/Mexico_City) para el header X-Timezone: el backend
@@ -188,6 +201,18 @@ pub fn switch_reset() { SWITCH_HIT.store(false, Ordering::Relaxed); SWITCH_SHOWN
 #[cfg(test)]
 mod switch_tests {
     use super::*;
+
+    #[test]
+    fn manda_el_idioma_del_cli() {
+        // sin tocar el idioma global (otras pruebas corren en paralelo)
+        let srv = crate::agent::tool_calling::mock::start(vec!["{}".into()]);
+        let _ = client(5).get(format!("{}/x", srv.url)).send();
+        let es = reqwest::blocking::Client::builder().default_headers(headers_for("es")).build().unwrap();
+        let _ = es.get(format!("{}/y", srv.url)).send();
+        let r = srv.requests();
+        assert_eq!(r[0].header("accept-language").as_deref(), Some(crate::core::i18n::lang()));
+        assert_eq!(r[1].header("accept-language").as_deref(), Some("es"));
+    }
 
     #[test]
     fn reconoce_solo_el_423_del_interruptor() {
