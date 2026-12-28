@@ -191,7 +191,29 @@ fn device_login_start_errors() {
     };
     let o = run(r#"[{"method":"POST","path":"^/api/auth/cli/device/start","status":429,"body":{"error":"Too many device starts, retry in a minute","message":"Too many device starts, retry in a minute"}}]"#, "es");
     has(&o, "Demasiados intentos de login desde esta red. Espera un minuto y vuelve a intentar.");
-    let o = run(r#"[{"method":"POST","path":"^/api/auth/cli/device/start","status":503,"body":{"error":"Device queue full, retry shortly","message":"Device queue full, retry shortly"}}]"#, "en");
-    has(&o, "(HTTP 503 from ");
-    has(&o, "): Device queue full, retry shortly. Use option 1 (API token).");
+    // 503: todo en el idioma del CLI, sin el texto en inglés del backend
+    let o = run(r#"[{"method":"POST","path":"^/api/auth/cli/device/start","status":503,"body":{"error":"Device queue full, retry shortly","message":"Device queue full, retry shortly"}}]"#, "es");
+    has(&o, "El servicio de login está ocupado. Vuelve a intentar en unos segundos.");
+    assert!(!o.all.contains("Device queue full"), "{}", o.all);
+    // otro código: el motivo del backend, sin doble punto aunque termine en "."
+    let o = run(r#"[{"method":"POST","path":"^/api/auth/cli/device/start","status":400,"body":{"error":"Scope no válido: x.","message":"Scope no válido: x."}}]"#, "en");
+    has(&o, "(HTTP 400 from ");
+    has(&o, "): Scope no válido: x. Use option 1 (API token).");
+    assert!(!o.all.contains(".."), "{}", o.all);
+}
+
+/// Con un 401 del backend (`{success:false, message}`), /ask y el agente muestran el
+/// `message` en vez de "respuesta inesperada" / "unexpected stop_reason: unknown".
+#[test]
+fn hiveflow_llm_401_shows_backend_message() {
+    let e = Env::new("");
+    std::fs::write(e.path("cfg/config.json"), r#"{"auth":{"token":"hf_test"},"llm":{"provider":"hiveflow"}}"#).unwrap();
+    let (_g, url) = bridge(&e, r#"[{"method":"POST","path":"^/api/cli/llm","status":401,"body":{"success":false,"messageKey":"middleware.invalidToken","message":"Token inválido o expirado"}}]"#);
+    let envs = [("HIVEFLOW_API_URL", url.as_str()), ("HIVEFLOW_LANG", "es")];
+    let o = e.run_with(&["agent", "hola"], &envs, None);
+    has(&o, "Token inválido o expirado");
+    assert!(!o.all.contains("stop_reason"), "{}", o.all);
+    let o = e.run_with(&[], &envs, Some("/ask hola\n/exit\n"));
+    has(&o, "ERROR: Token inválido o expirado");
+    assert!(!o.all.contains("respuesta inesperada"), "{}", o.all);
 }

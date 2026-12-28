@@ -115,7 +115,8 @@ pub fn setup() -> i32 {
 }
 
 fn post(url: &str, headers: &[(&str, String)], body: &Value, secs: u64) -> String {
-    let Ok(c) = reqwest::blocking::Client::builder().timeout(Duration::from_secs(secs)).build() else { return String::new() };
+    let Ok(c) = reqwest::blocking::Client::builder().timeout(Duration::from_secs(secs))
+        .default_headers(crate::core::api::lang_headers()).build() else { return String::new() };
     let mut r = c.post(url);
     for (k, v) in headers { r = r.header(*k, v); }
     let Ok(resp) = r.body(body.to_string()).send() else { return String::new() };
@@ -164,7 +165,8 @@ pub fn ask(q: &str) -> i32 {
             if key.is_empty() { ui::err(&t("No Hiveflow session. Run /login first.", "Sin sesión Hiveflow. Usa /login primero.")); return 1; }
             let body = json!({"model": config::hiveflow_model(&model), "max_tokens": 4096, "messages": msgs});
             let r = post(&format!("{}/api/cli/llm/v1/messages", auth::api_url()), &[("x-api-key", key), ("content-type", "application/json".into())], &body, 120);
-            print_answer(&r, &["/content/0/text"], &["/error/message"])
+            // el backend responde sus errores (401, 403, 429) con `message` arriba
+            print_answer(&r, &["/content/0/text"], &["/error/message", "/message", "/error"])
         }
         "claude" => {
             let body = json!({"model": or(&model, config::default_model("claude")), "max_tokens": 4096, "messages": msgs});

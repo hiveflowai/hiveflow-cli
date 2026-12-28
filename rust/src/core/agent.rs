@@ -43,7 +43,8 @@ pub fn docs_sync(force: bool) -> bool {
         }
     }
     let url = format!("{}/llms.txt", api_base().trim_end_matches('/'));
-    let body = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(10)).build().ok()
+    let body = reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(10))
+        .default_headers(crate::core::api::lang_headers()).build().ok()
         .and_then(|c| c.get(&url).send().ok()).and_then(|r| r.bytes().ok());
     let Some(b) = body else { return false };
     if !String::from_utf8_lossy(&b).contains("Hiveflow API") { return false; }

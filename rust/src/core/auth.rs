@@ -188,11 +188,13 @@ pub fn device_flow() -> bool {
         let m = match code {
             404 => if is_es() { format!("El backend en {base} aún no expone el login del CLI (HTTP 404 — ¿deploy pendiente?). Usa la opción 1 (API token).") } else { format!("The backend at {base} does not expose the CLI login yet (HTTP 404 — deploy pending?). Use option 1 (API token).") },
             0 => if is_es() { format!("No se pudo contactar {base} (sin respuesta). Revisa tu conexión o usa la opción 1 (API token).") } else { format!("Could not reach {base} (no response). Check your connection or use option 1 (API token).") },
+            503 => t("The login service is busy. Try again in a few seconds.",
+                     "El servicio de login está ocupado. Vuelve a intentar en unos segundos."),
             429 => t("Too many login attempts from this network. Wait a minute and try again.",
                      "Demasiados intentos de login desde esta red. Espera un minuto y vuelve a intentar."),
             c => {
                 // El backend manda el motivo en `message` (o `error`): mostrarlo en vez de solo el código
-                let why = [s("message"), s("error")].into_iter().find(|m| !m.is_empty()).map(|m| format!(": {m}")).unwrap_or_default();
+                let why = [s("message"), s("error")].into_iter().map(|m| m.trim().trim_end_matches('.').to_string()).find(|m| !m.is_empty()).map(|m| format!(": {m}")).unwrap_or_default();
                 if is_es() { format!("No se pudo iniciar el login (HTTP {c} de {base}){why}. Usa la opción 1 (API token).") } else { format!("Could not start the login (HTTP {c} from {base}){why}. Use option 1 (API token).") }
             }
         };
