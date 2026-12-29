@@ -38,7 +38,8 @@ pub fn handler(input: &Value) -> ToolOutput {
         "intent": o.and_then(|o| o.get("intent")).cloned().unwrap_or(Value::Null),
         "timeoutSeconds": t,
     });
-    let client = match reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(t + 45)).build() {
+    let client = match reqwest::blocking::Client::builder().timeout(std::time::Duration::from_secs(t + 45))
+        .default_headers(crate::core::api::lang_headers()).build() {
         Ok(c) => c,
         Err(_) => return fail("hiveflow_mode: request failed".into()),
     };

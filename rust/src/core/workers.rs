@@ -97,7 +97,7 @@ pub fn mime_of(f: &Path) -> String {
 
 fn http_client() -> reqwest::blocking::Client {
     reqwest::blocking::Client::builder().connect_timeout(Duration::from_secs(30)).timeout(None::<Duration>)
-        .build().expect("http client")
+        .default_headers(crate::core::api::lang_headers()).build().expect("http client")
 }
 
 /// _hf_http_download <url> <dest>: sin el tope de 30 s; reintenta 2 veces los

@@ -193,7 +193,8 @@ fn http_client() -> &'static reqwest::blocking::Client {
 /// POST como `curl -sS -X POST url -H … -d payload`: Ok(cuerpo) con cualquier
 /// status HTTP; Err(mensaje) si no hubo respuesta.
 pub fn http_post(url: &str, headers: &[(&str, String)], body: &str) -> Result<String, String> {
-    let mut req = http_client().post(url);
+    // idioma por petición (no en el cliente compartido): sigue a /lang durante la sesión
+    let mut req = http_client().post(url).header(reqwest::header::ACCEPT_LANGUAGE, crate::core::i18n::lang());
     for (k, v) in headers { req = req.header(*k, v); }
     match req.body(body.to_string()).send() {
         Ok(r) => Ok(String::from_utf8_lossy(&r.bytes().map_err(|e| e.to_string())?).to_string()),
@@ -313,6 +314,15 @@ pub fn anthropic_extract_tool_uses(resp: &Value) -> Vec<Job> {
         .map(|b| Job { id: idstr(b.get("id")), name: idstr(b.get("name")),
                        input: b.get("input").cloned().unwrap_or(Value::Null).to_string() })
         .collect()).unwrap_or_default()
+}
+
+/// Error del backend de Hiveflow (401 sin sesión, 403, 429…): `{success:false, message}`
+/// sin la forma de error del proveedor. Sin esto el loop seguía y decía
+/// "unexpected stop_reason: unknown" en vez del motivo.
+pub fn backend_error(resp: &Value) -> Option<String> {
+    if ["content", "choices", "candidates", "stop_reason"].iter().any(|k| resp.get(*k).is_some()) { return None; }
+    let s = |k: &str| resp.get(k).and_then(|v| v.as_str()).filter(|m| !m.trim().is_empty()).map(String::from);
+    s("message").or_else(|| s("error"))
 }
 
 /// _anthropic_is_api_error
@@ -482,6 +492,7 @@ pub fn anthropic_continue(messages_in: &str, out: &mut dyn Write) -> i32 {
             return 1;
         };
         track_usage(&response);
+        if let Some(m) = backend_error(&resp) { eprintln!("{F}: {m}"); set_msgs(&messages); return 1; }
         if anthropic_is_api_error(&resp) {
             if resp.pointer("/error/type").and_then(|x| x.as_str()) == Some("billing_error") {
                 eprintln!("{}", t("⚠ Your Hiveflow plan is out of credits. Top up at https://app.hiveflow.ai (billing), or switch the agent to your own API key with /llm.",
@@ -652,6 +663,7 @@ pub fn openai_continue(messages_in: &str, out: &mut dyn Write) -> i32 {
             return 1;
         };
         track_usage(&response);
+        if let Some(m) = backend_error(&resp) { eprintln!("{F}: {m}"); set_msgs(&messages); return 1; }
         if openai_is_api_error(&resp) {
             let m = truthy(resp.pointer("/error/message")).or(truthy(resp.pointer("/error/type"))).map(jq_raw).unwrap_or_else(|| "unknown".into());
             eprintln!("{F}: API error: {m}");
@@ -817,6 +829,7 @@ pub fn gemini_continue(contents_in: &str, out: &mut dyn Write) -> i32 {
             return 1;
         };
         track_usage(&response);
+        if let Some(m) = backend_error(&resp) { eprintln!("{F}: {m}"); set_msgs(&contents); return 1; }
         if gemini_is_api_error(&resp) {
             let m = truthy(resp.pointer("/error/message")).or(truthy(resp.pointer("/error/status"))).map(jq_raw).unwrap_or_else(|| "unknown".into());
             eprintln!("{F}: API error: {m}");
@@ -1317,6 +1330,15 @@ mod tests {
         let ml = json!({"content": [{"type": "tool_use", "id": "t", "name": "write_file", "input": {"content": "line1\nline2 with \"quotes\"\nline3"}}]});
         let j = anthropic_extract_tool_uses(&ml);
         assert_eq!(serde_json::from_str::<Value>(&j[0].input).unwrap()["content"], "line1\nline2 with \"quotes\"\nline3");
+        // error del backend de Hiveflow: message arriba, sin la forma del proveedor
+        assert_eq!(backend_error(&json!({"success": false, "message": "Token inválido"})).as_deref(), Some("Token inválido"));
+        assert_eq!(backend_error(&json!({"error": "Unauthorized"})).as_deref(), Some("Unauthorized"));
+        assert_eq!(backend_error(&json!({"content": [], "stop_reason": "end_turn", "message": "x"})), None);
+        assert_eq!(backend_error(&json!({"error": {"message": "x"}})), None);
+        // http_post (agente → /api/cli/llm) manda el idioma del CLI
+        let srv = mock::start(vec!["{}".into()]);
+        let _ = http_post(&format!("{}/api/cli/llm/v1/messages", srv.url), &[], "{}");
+        assert_eq!(srv.requests()[0].header("accept-language").as_deref(), Some(crate::core::i18n::lang()));
         assert!(anthropic_is_api_error(&json!({"type": "error", "error": {"type": "authentication_error"}})));
         assert!(!anthropic_is_api_error(&tu));
         assert_eq!(anthropic_build_tool_result("id1", "out", true), json!({"type": "tool_result", "tool_use_id": "id1", "content": "out", "is_error": true}));
