@@ -132,7 +132,10 @@ fi
 # Publish: the platform packages first, so @hiveflow/cli never points at missing ones.
 publish() { # <dir> <name>
   if npm view "$2@$VERSION" version >/dev/null 2>&1; then say "· $2@$VERSION already on npm"; return; fi
-  (cd "$1" && npm publish --access public >/dev/null) || die "npm publish $2 failed"
+  # No output redirect: with 2FA, npm prints the "Authenticate your account at" link (or the
+  # OTP prompt) on stdout and needs a TTY; with stdout sent to /dev/null it fails at once
+  # with EOTP. Run this script in a normal terminal, not from a non-interactive shell.
+  (cd "$1" && npm publish --access public) || die "npm publish $2 failed"
   say "✓ $2@$VERSION"
 }
 for d in "$OUT"/cli-*/; do publish "$d" "$(node -p "require('$d/package.json').name")"; done
