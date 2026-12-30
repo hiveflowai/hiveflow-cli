@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
@@ -66,6 +66,15 @@ fn tgz(name: &str, data: &[u8]) -> Vec<u8> {
 
 fn sha(b: &[u8]) -> String { use sha2::Digest; hex::encode(sha2::Sha256::digest(b)) }
 
+/// Copies an executable that this process is about to run. `cp` does the writing on
+/// purpose: with `std::fs::copy` the write descriptor lives in the test process, a
+/// `Command` spawned by another test thread inherits it between fork and exec, and on
+/// Linux running the copy meanwhile fails with ETXTBSY ("Text file busy").
+fn copy_exe(src: &Path, dst: &Path) {
+    let o = Command::new("cp").arg(src).arg(dst).output().unwrap();
+    assert!(o.status.success(), "cp: {}", String::from_utf8_lossy(&o.stderr));
+}
+
 struct Fx { dir: tempfile::TempDir, srv: Server }
 
 impl Fx {
@@ -74,7 +83,7 @@ impl Fx {
         let dir = tempfile::tempdir().unwrap();
         for d in ["home", "cfg", "bin"] { std::fs::create_dir_all(dir.path().join(d)).unwrap(); }
         std::fs::write(dir.path().join("cfg/config.json"), "{}").unwrap();
-        std::fs::copy(env!("CARGO_BIN_EXE_hiveflow"), dir.path().join("bin/hiveflow")).unwrap();
+        copy_exe(Path::new(env!("CARGO_BIN_EXE_hiveflow")), &dir.path().join("bin/hiveflow"));
         std::os::unix::fs::symlink("hiveflow", dir.path().join("bin/hf")).unwrap();
         let srv = Server::start();
         srv.set("/api/latest", format!(r#"{{"tag_name":"v{latest}","name":"v{latest}"}}"#));
@@ -206,4 +215,26 @@ fn auto_update_failure_keeps_going() {
     assert!(o.contains("Could not update automatically"), "{o}");
     assert!(o.contains("checksum mismatch"), "{o}");
     assert_eq!(f.version(), format!("hiveflow {CUR}"));
+}
+
+/// Regression: a fresh copy must run while other threads keep forking (see `copy_exe`).
+#[cfg(target_os = "linux")]
+#[test]
+fn copied_executable_runs_while_other_threads_spawn() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let dir = tempfile::tempdir().unwrap();
+    let stop = AtomicBool::new(false);
+    let failed: Vec<String> = std::thread::scope(|s| {
+        for _ in 0..8 {
+            s.spawn(|| while !stop.load(Ordering::Relaxed) { let _ = Command::new("true").current_dir("/").output(); });
+        }
+        let failed = (0..200).filter_map(|i| {
+            let exe = dir.path().join(format!("sh{i}"));
+            copy_exe(Path::new("/bin/sh"), &exe);
+            Command::new(&exe).args(["-c", ":"]).output().err().map(|e| format!("copy {i}: {e}"))
+        }).collect();
+        stop.store(true, Ordering::Relaxed);
+        failed
+    });
+    assert!(failed.is_empty(), "{failed:?}");
 }
